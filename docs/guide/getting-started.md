@@ -110,9 +110,10 @@ is never gated.
 - `--baseline` reports and exits 0 whatever the numbers say. If a check failed, the report
   says so under the table, because a subject that skips its work usually looks faster.
 - Add `--gate` to fail when an instruction count, or a gated `file` metric, rose beyond its
-  gate. Each benchmark is held to the same gate `tak compare` would use, from `[gate]` and
-  the benchmark's own `gate` table (see [regression gate](/guide/configuration#regression-gate)).
-  That includes the `min_delta` floor. With `gate = { enabled = false }`, a benchmark's
+  gate. Each count is held to the same gate `tak compare` would use, from `[gate]` and the
+  benchmark's own `gate` table (see [regression gate](/guide/configuration#regression-gate)),
+  `min_delta` floor included. A metric is held to its own `gate` instead: only an unset `pct`
+  comes from `[gate]`, and its `min_delta` is in the metric's unit and defaults to 0. With `gate = { enabled = false }`, a benchmark's
   instruction count is flagged but never fails `--gate`; a `file` metric of its that sets
   its own enabled `gate` still can. A benchmark is report-only when none of its gates is
   enabled. When every benchmark measured or compared is report-only, `--gate` passes and
