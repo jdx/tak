@@ -1374,7 +1374,7 @@ fn report_against(
     // count that failed or a check that failed, which are this run's own
     // measurement going wrong rather than history that is missing, and not a
     // run of report-only benchmarks, which passes on that ground and says so.
-    let enabled = |bench: &str, tool: &str| gates.get(bench, tool).enabled;
+    let enabled = |bench: &str, tool: &str| gates.gates_series(bench, tool);
     comparison.allowed_empty = allow_empty
         && comparison.is_empty()
         && keys.iter().any(|k| enabled(&k.0, &k.1))
@@ -1491,7 +1491,7 @@ fn gate_against(
 ) -> Result<()> {
     let failing: Vec<&FailedCheck> = failing
         .iter()
-        .filter(|f| gates.get(&f.bench, &f.tool).enabled)
+        .filter(|f| gates.gates_series(&f.bench, &f.tool))
         .collect();
     if !failing.is_empty() {
         bail!(
@@ -1501,7 +1501,6 @@ fn gate_against(
         );
     }
     let comparison = &compared.comparison;
-    let enabled = |bench: &str, tool: &str| gates.get(bench, tool).enabled;
     // Report-only never fails, so a run of nothing else passes, counted or
     // not. It says so on stderr as well as in the table: an exit status of 0
     // from `--gate` otherwise reads, to a script, as "checked and fine".
@@ -1515,7 +1514,13 @@ fn gate_against(
         );
         Ok(())
     };
-    if !compared.measured.iter().any(|k| enabled(&k.0, &k.1)) {
+    // A metric's gate counts here too: turning a benchmark's instruction gate
+    // off leaves the gate on its binary's size in force.
+    if !compared
+        .measured
+        .iter()
+        .any(|k| gates.gates_series(&k.0, &k.1))
+    {
         return nothing_gated("every benchmark measured is report-only");
     }
     // Decided in `report_against`, which has already said so in the report.

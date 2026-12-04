@@ -942,6 +942,36 @@ fn a_baseline_report_shows_custom_metrics() {
     );
 }
 
+/// A metric's gate is its own: turning a benchmark's instruction gate off
+/// leaves the gate on its binary's size in force, so `--gate` still fails on
+/// growth rather than passing as a run of report-only benchmarks.
+#[test]
+fn a_metric_gate_still_fails_a_benchmark_whose_instruction_gate_is_off() {
+    let repo = Repo::new();
+    std::fs::write(
+        repo.dir.join("tak.toml"),
+        "[bench.startup]\ncmd = \"true\"\ngate = { enabled = false }\n\
+         [bench.startup.metric.binary_bytes]\nfile = \"bin\"\ngate = { pct = 1.0 }\n",
+    )
+    .unwrap();
+    std::fs::write(repo.dir.join("bin"), vec![0u8; 1000]).unwrap();
+    ok(&tak_run(&repo.dir, &[NC, "--save-baseline", "before"], &[]));
+    std::fs::write(repo.dir.join("bin"), vec![0u8; 1500]).unwrap();
+    let err = fail(&tak_run(
+        &repo.dir,
+        &[NC, "--baseline", "before", "--gate"],
+        &[],
+    ));
+    assert!(!err.contains("nothing was gated"), "{err}");
+    // Within the gate, it passes.
+    std::fs::write(repo.dir.join("bin"), vec![0u8; 1005]).unwrap();
+    ok(&tak_run(
+        &repo.dir,
+        &[NC, "--baseline", "before", "--gate"],
+        &[],
+    ));
+}
+
 /// Report-only benchmarks never fail `--gate`, including when none of them
 /// has an instruction count to compare. The run passes and says nothing was
 /// gated, rather than failing for want of a count it was never going to gate.

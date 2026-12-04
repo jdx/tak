@@ -311,7 +311,12 @@
         {
           "required": [
             "file"
-          ]
+          ],
+          "not": {
+            "required": [
+              "cmd"
+            ]
+          }
         },
         {
           "required": [

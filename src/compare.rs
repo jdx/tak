@@ -235,6 +235,18 @@ impl Gates {
             .copied()
     }
 
+    /// Whether anything in one series can fail a gate: its instruction count,
+    /// or one of its metrics with an enabled gate of its own. A metric's gate
+    /// does not inherit the series', so turning the instruction gate off
+    /// leaves a binary-size gate in force.
+    pub fn gates_series(&self, bench: &str, tool: &str) -> bool {
+        self.get(bench, tool).enabled
+            || self
+                .metrics
+                .iter()
+                .any(|((b, t, _), g)| b == bench && t == tool && g.enabled)
+    }
+
     /// Whether any declared metric has a gate. Without one, a report reads
     /// exactly as it did before metrics could gate.
     fn any_metric(&self) -> bool {
