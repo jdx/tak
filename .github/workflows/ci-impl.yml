@@ -49,7 +49,7 @@ jobs:
       - uses: jdx/mr-boxington-action@135272c4f3b4a44642b52dab5df66a49403b8dd9 # v1.8.0
         with:
           backend: ${{ inputs.trusted && 'local' || 'github' }}
-          cache-key-suffix: test
+          cache-generation: test-v1
 
       # The whole premise of this project is that instruction counts are stable
       # enough to gate on. That path is a subprocess call, so it can only be
@@ -89,7 +89,7 @@ jobs:
       - uses: jdx/mr-boxington-action@135272c4f3b4a44642b52dab5df66a49403b8dd9 # v1.8.0
         with:
           backend: ${{ inputs.trusted && 'local' || 'github' }}
-          cache-key-suffix: docs
+          cache-generation: docs-v1
       - run: mise run docs:check
 
   # macOS has no usable cachegrind, so counters are expected to be absent here.
