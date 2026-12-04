@@ -938,7 +938,8 @@ gate = { enabled = false }   # report only
   threshold, but never fails the command on it. A rise beyond the threshold is marked
   `(not gated)` in the table and listed under the verdict as a report-only benchmark. It's
   meant for a benchmark you want to watch but can't gate yet, not for turning off a gate that
-  fails, which you should investigate first.
+  fails, which you should investigate first. It covers instruction counts only: a metric that
+  sets its own `gate` keeps it (see [gating a metric](#gating-a-metric)).
 - **Key by key.** A `gate` table only replaces the keys it sets. The rest come from `[gate]`,
   so `gate = { enabled = false }` keeps the project's percentage.
 - **Subjects stack.** A subject's `gate` stacks on its benchmark's, in the same order as other
