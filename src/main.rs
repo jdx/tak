@@ -1361,10 +1361,22 @@ fn report_against(
             )
         })
         .collect();
-    let gaps: Vec<_> = baseline::gaps(&against.records, &current, &count_failed)
+    let mut gaps: Vec<_> = baseline::gaps(&against.records, &current, &count_failed)
         .into_iter()
         .filter(|(k, _)| gates.get(&k.0, &k.1).enabled)
         .collect();
+    // A metric's gate leaves a gap of its own: a size gate added since the
+    // baseline was saved compared nothing, and `--gate` passed on the count.
+    // Not for a series already named, whose gap fails the gate either way.
+    let named: BTreeSet<compare::Key> = gaps.iter().map(|(k, _)| k.clone()).collect();
+    gaps.extend(
+        baseline::metric_gaps(&against.records, &current, |k, m| {
+            gates.metric(&k.0, &k.1, m).is_some_and(|g| g.enabled)
+        })
+        .into_iter()
+        .filter(|(k, _)| !named.contains(k)),
+    );
+    gaps.sort_by(|a, b| a.0.cmp(&b.0));
     let keys: BTreeSet<compare::Key> = current
         .iter()
         .map(|r| (r.bench.clone(), r.tool.clone(), r.runner.clone()))

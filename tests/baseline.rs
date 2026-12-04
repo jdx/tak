@@ -372,6 +372,35 @@ fn a_gate_fails_when_a_counted_benchmark_went_uncounted() {
     ));
 }
 
+/// A size gate added after the baseline was saved has nothing to hold the
+/// size to. Passing on the count beside it would let any growth through, so
+/// it fails as a benchmark added since the baseline does.
+#[test]
+fn a_gate_fails_when_a_gated_metric_is_missing_from_the_baseline() {
+    let repo = Repo::new();
+    std::fs::write(repo.dir.join("bin"), [0u8; 64]).unwrap();
+    std::fs::write(
+        repo.dir.join("tak.toml"),
+        "[bench.a]\ncmd = \"true\"\nmetric.binary_bytes = { file = \"bin\", gate = { pct = 1.0 } }\n",
+    )
+    .unwrap();
+    write_baseline(
+        &repo,
+        "x",
+        &[
+            r#"{"v":1,"bench":"a","tool":"self","runner":"test-runner","ts":"2026-09-29T00:00:00Z","metrics":{"wall_min_ms":1.0}}"#,
+        ],
+    );
+    let out = tak_run(&repo.dir, &[NC, "--baseline", "x", "--gate"], &[]);
+    let err = fail(&out);
+    assert!(
+        err.contains("`a` on `test-runner` (metric `binary_bytes` not in the baseline)"),
+        "{err}"
+    );
+    // Report only: said, not failed.
+    ok(&tak_run(&repo.dir, &[NC, "--baseline", "x"], &[]));
+}
+
 /// A gate that measured nothing has checked nothing. `git bisect run` would
 /// otherwise mark the revision good.
 #[test]

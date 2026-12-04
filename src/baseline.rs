@@ -319,6 +319,10 @@ pub enum Gap {
     /// This run did not count it, and the baseline counted it only on these
     /// other runner classes.
     UncountedAndOnlyOnOtherRunners(Vec<String>),
+    /// This run measured a metric whose table sets an enabled gate, and the
+    /// baseline holds the series on this runner class without it: a gate
+    /// added since the baseline was saved.
+    MetricNotInBaseline(String),
 }
 
 fn classes(runners: &[String]) -> String {
@@ -339,6 +343,7 @@ impl std::fmt::Display for Gap {
                 write!(f, "saved only on runner class {}", classes(runners))
             }
             Gap::NotInBaseline => write!(f, "not in the baseline"),
+            Gap::MetricNotInBaseline(metric) => write!(f, "metric `{metric}` not in the baseline"),
             Gap::UncountedAndOnlyOnOtherRunners(runners) => write!(
                 f,
                 "not counted in this run, and counted in the baseline only on runner class {}",
@@ -413,6 +418,41 @@ pub fn gaps(
         out.push((k, gap));
     }
     out
+}
+
+/// The gated metrics this run measured that the baseline cannot hold them to.
+///
+/// [`gaps`] judges a series by its instruction count, which is all a series
+/// could gate on before metrics had gates of their own. A `binary_bytes` gate
+/// added after the baseline was saved has nothing to compare with, and was
+/// otherwise skipped while `--gate` passed on the count beside it. `gated`
+/// says whether a metric of a series has an enabled gate.
+///
+/// Only series the baseline holds on this runner class: one it lacks there is
+/// already a gap in [`gaps`] when it gates on its count, and is one here when
+/// it gates only on a metric.
+pub fn metric_gaps(
+    baseline: &[Record],
+    current: &[Record],
+    gated: impl Fn(&Key, &str) -> bool,
+) -> Vec<(Key, Gap)> {
+    let mut missing: BTreeSet<(Key, String)> = BTreeSet::new();
+    for r in current {
+        let k = key(r);
+        let same: Vec<&Record> = baseline.iter().filter(|b| key(b) == k).collect();
+        for metric in r.metrics.keys() {
+            if metric == crate::compare::GATED_METRIC || !gated(&k, metric) {
+                continue;
+            }
+            if !same.iter().any(|b| b.metrics.contains_key(metric)) {
+                missing.insert((k.clone(), metric.clone()));
+            }
+        }
+    }
+    missing
+        .into_iter()
+        .map(|(k, metric)| (k, Gap::MetricNotInBaseline(metric)))
+        .collect()
 }
 
 /// Runner classes other than `k`'s that the baseline holds `k`'s benchmark
@@ -714,6 +754,32 @@ mod tests {
                 ("b".into(), Gap::NotCountedHere),
                 ("c".into(), Gap::NotInBaseline),
                 ("s".into(), Gap::SavedWithoutCount),
+            ]
+        );
+    }
+
+    /// A metric gate added after the baseline was saved has nothing to hold
+    /// the metric to, so it is a gap, as a benchmark added since is. A metric
+    /// with no enabled gate, or one the baseline holds, is not.
+    #[test]
+    fn a_gated_metric_missing_from_the_baseline_is_a_gap() {
+        let sized = |bench: &str| {
+            let mut r = rec(bench, "r", 1.0);
+            r.metrics.insert("binary_bytes".into(), 100.0);
+            r
+        };
+        let base = [rec("a", "r", 1.0), sized("b"), rec("c", "r", 1.0)];
+        let head = [sized("a"), sized("b"), sized("c"), sized("d")];
+        let gated = |k: &Key, m: &str| m == "binary_bytes" && k.0 != "c";
+        let got: Vec<(String, Gap)> = super::metric_gaps(&base, &head, gated)
+            .into_iter()
+            .map(|(k, g)| (k.0, g))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("a".into(), Gap::MetricNotInBaseline("binary_bytes".into())),
+                ("d".into(), Gap::MetricNotInBaseline("binary_bytes".into())),
             ]
         );
     }
