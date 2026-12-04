@@ -113,11 +113,11 @@ is never gated.
   gate. Each count is held to the same gate `tak compare` would use, from `[gate]` and the
   benchmark's own `gate` table (see [regression gate](/guide/configuration#regression-gate)),
   `min_delta` floor included. A metric is held to its own `gate` instead: only an unset `pct`
-  comes from `[gate]`, and its `min_delta` is in the metric's unit and defaults to 0. With `gate = { enabled = false }`, a benchmark's
-  instruction count is flagged but never fails `--gate`; a `file` metric of its that sets
-  its own enabled `gate` still can. A benchmark is report-only when none of its gates is
-  enabled. When every benchmark measured or compared is report-only, `--gate` passes and
-  prints a note that nothing was gated.
+  comes from `[gate]`, and its `min_delta` is in the metric's unit and defaults to 0. With
+  `gate = { enabled = false }`, a benchmark's instruction count is flagged but never fails
+  `--gate`; a `file` metric of its that sets its own enabled `gate` still can. A benchmark is
+  report-only when none of its gates is enabled. When every benchmark measured or compared is
+  report-only, `--gate` passes and prints a note that nothing was gated.
 - An ad-hoc run (`tak run --baseline NAME -- CMD`) doesn't depend on the benchmarks
   `tak.toml` declares, so an invalid benchmark in the file can't block the report. With
   `--gate` it reads the benchmark's own gate, so `--gate` needs a `tak.toml` that loads. If it
