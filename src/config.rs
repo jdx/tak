@@ -885,8 +885,15 @@ impl Config {
             for tool in tools {
                 let subject = b.is_multi().then_some(tool);
                 for (metric, decl) in merged_metrics(&self.stack(b, subject)) {
-                    if let Some(g) = &decl.gate {
-                        gates.set_metric(name, tool, metric, g.over(metric_base));
+                    let Some(g) = &decl.gate else { continue };
+                    let gate = g.over(metric_base);
+                    // A single-command series is recorded under `TAK_TOOL`
+                    // when that is set, so its gate is the benchmark's, for
+                    // whatever name the notes hold.
+                    if b.is_multi() {
+                        gates.set_metric(name, tool, metric, gate);
+                    } else {
+                        gates.set_bench_metric(name, metric, gate);
                     }
                 }
             }
@@ -2575,6 +2582,12 @@ cmd = "mycli 'two words'""#,
             Some(gate(2.0, 4096, true))
         );
         assert_eq!(gates.metric("cmp", "theirs", "binary_bytes"), None);
+        assert_eq!(
+            gates.metric("single", "custom", "binary_bytes"),
+            Some(gate(2.0, 4096, true)),
+            "a single-command series recorded under TAK_TOOL keeps its benchmark's metric gate"
+        );
+        assert!(gates.gates_series("single", "custom"));
         assert_eq!(
             gates.get("single", SELF_TOOL),
             gate(9.0, 50000, true),

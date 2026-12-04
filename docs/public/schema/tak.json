@@ -323,8 +323,17 @@
             "cmd"
           ],
           "not": {
-            "required": [
-              "gate"
+            "anyOf": [
+              {
+                "required": [
+                  "file"
+                ]
+              },
+              {
+                "required": [
+                  "gate"
+                ]
+              }
             ]
           }
         }

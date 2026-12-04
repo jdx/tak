@@ -172,8 +172,12 @@ pub struct Gates {
     /// Each declared (benchmark, subject), with every layer applied.
     series: BTreeMap<(String, String), Gate>,
     /// Each declared (benchmark, subject, metric) whose metric table sets a
-    /// gate. No fallback: a metric without one is reported and never gated.
+    /// gate. A metric without one is reported and never gated.
     metrics: BTreeMap<(String, String, String), Gate>,
+    /// Each single-command benchmark's (benchmark, metric) gates, for any
+    /// tool: its one series is recorded as `self`, or under `TAK_TOOL` when
+    /// that is set, and tak.toml cannot know which.
+    bench_metrics: BTreeMap<(String, String), Gate>,
 }
 
 impl Gates {
@@ -184,6 +188,7 @@ impl Gates {
             benches: BTreeMap::new(),
             series: BTreeMap::new(),
             metrics: BTreeMap::new(),
+            bench_metrics: BTreeMap::new(),
         }
     }
 
@@ -201,6 +206,11 @@ impl Gates {
             (bench.to_string(), tool.to_string(), metric.to_string()),
             gate,
         );
+    }
+
+    pub fn set_bench_metric(&mut self, bench: &str, metric: &str, gate: Gate) {
+        self.bench_metrics
+            .insert((bench.to_string(), metric.to_string()), gate);
     }
 
     /// The gate for one series: its own, else its benchmark's, else the global
@@ -228,10 +238,16 @@ impl Gates {
         self.metric(&c.bench, &c.tool, &c.metric)
     }
 
-    /// The gate a declared metric's table sets for one series, if any.
+    /// The gate a declared metric's table sets for one series, if any: the
+    /// subject's own, else a single-command benchmark's, whatever tool name
+    /// its series was recorded under.
     pub fn metric(&self, bench: &str, tool: &str, metric: &str) -> Option<Gate> {
         self.metrics
             .get(&(bench.to_string(), tool.to_string(), metric.to_string()))
+            .or_else(|| {
+                self.bench_metrics
+                    .get(&(bench.to_string(), metric.to_string()))
+            })
             .copied()
     }
 
@@ -245,12 +261,16 @@ impl Gates {
                 .metrics
                 .iter()
                 .any(|((b, t, _), g)| b == bench && t == tool && g.enabled)
+            || self
+                .bench_metrics
+                .iter()
+                .any(|((b, _), g)| b == bench && g.enabled)
     }
 
     /// Whether any declared metric has a gate. Without one, a report reads
     /// exactly as it did before metrics could gate.
     fn any_metric(&self) -> bool {
-        !self.metrics.is_empty()
+        !self.metrics.is_empty() || !self.bench_metrics.is_empty()
     }
 
     /// What these gates hold differently from `base`, by effective value: the
@@ -299,6 +319,16 @@ impl Gates {
             if self.metrics.get(key) != base.metrics.get(key) {
                 let (bench, tool, metric) = key;
                 named.insert(format!("{} {}", name(bench, tool), escape_control(metric)));
+            }
+        }
+        for key in self.bench_metrics.keys().chain(base.bench_metrics.keys()) {
+            if self.bench_metrics.get(key) != base.bench_metrics.get(key) {
+                let (bench, metric) = key;
+                named.insert(format!(
+                    "{} {}",
+                    name(bench, SELF_TOOL),
+                    escape_control(metric)
+                ));
             }
         }
         out.extend(named.iter().map(|n| code(n)));

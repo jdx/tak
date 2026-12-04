@@ -147,9 +147,10 @@ enum Cmd {
         /// regression.
         #[usage(long, value_name = "NAME")]
         baseline: Option<String>,
-        /// With --baseline, fail when an instruction count rose beyond its
-        /// gate — the one `tak compare` would apply — or when a gated benchmark
-        /// could not be compared. `allow_empty` (`--allow-empty`) passes, with a
+        /// With --baseline, fail when an instruction count, or a `file` metric
+        /// whose table sets a `gate`, rose beyond its gate — the one `tak
+        /// compare` would apply — or when a gated benchmark could not be
+        /// compared. `allow_empty` (`--allow-empty`) passes, with a
         /// warning, a run where nothing was compared at all.
         #[usage(long)]
         gate: bool,

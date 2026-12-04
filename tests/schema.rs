@@ -188,9 +188,9 @@ fn the_schema_and_the_parser_agree_on_every_key() {
 
 /// A metric reads exactly one source, and only a `file` metric may gate, as
 /// `Config::parse` insists. There is no validator here, so this checks the
-/// shape of the schema's `oneOf` directly: each branch requires its own
-/// source and forbids the other, which is what stops a table with `file`,
-/// `cmd` and `gate` together matching the `file` branch alone.
+/// shape of the schema's `oneOf` directly: the `file` branch forbids `cmd`,
+/// and the `cmd` branch forbids both `file` and `gate`. Forbidding only `gate`
+/// there would let `{ file, cmd }` match the `cmd` branch alone.
 #[test]
 fn a_metric_schema_branch_forbids_the_other_source() {
     let s = schema();
@@ -204,16 +204,29 @@ fn a_metric_schema_branch_forbids_the_other_source() {
             .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
             .unwrap_or_default()
     };
+    // What a branch forbids: `not.required`, or every `not.anyOf[].required`.
+    let forbidden = |b: &serde_json::Value| -> BTreeSet<String> {
+        let mut out = required(b, "/not/required");
+        for alt in b
+            .pointer("/not/anyOf")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
+            out.extend(required(alt, "/required"));
+        }
+        out
+    };
     let shape: BTreeSet<(BTreeSet<String>, BTreeSet<String>)> = branches
         .iter()
-        .map(|b| (required(b, "/required"), required(b, "/not/required")))
+        .map(|b| (required(b, "/required"), forbidden(b)))
         .collect();
     let set = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<BTreeSet<_>>();
     assert_eq!(
         shape,
         BTreeSet::from([
             (set(&["file"]), set(&["cmd"])),
-            (set(&["cmd"]), set(&["gate"])),
+            (set(&["cmd"]), set(&["file", "gate"])),
         ])
     );
     // And the parser refuses the same three shapes.

@@ -109,7 +109,8 @@ is never gated.
   warning names them and nothing is compared for it.
 - `--baseline` reports and exits 0 whatever the numbers say. If a check failed, the report
   says so under the table, because a subject that skips its work usually looks faster.
-- Add `--gate` to fail when an instruction count rose beyond its gate. Each benchmark is held
+- Add `--gate` to fail when an instruction count, or a gated `file` metric, rose beyond its
+  gate. Each benchmark is held
   to the same gate `tak compare` would use, from `[gate]` and the benchmark's own `gate`
   table (see [regression gate](/guide/configuration#regression-gate)). That includes the
   `min_delta` floor. A report-only benchmark (`gate = { enabled = false }`) is flagged but
