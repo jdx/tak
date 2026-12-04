@@ -1,7 +1,8 @@
 //! Compare one commit's measurements against another's.
 //!
 //! This is the part that can block a pull request, so it is deliberately narrow
-//! about what it will fail on. Only instruction counts gate. Wall clock is
+//! about what it will fail on: instruction counts, and the `file` metrics
+//! `tak.toml` gives a gate of their own, such as a binary's size. Wall clock is
 //! reported beside them and never gated: on identical hardware it moves 4-20%
 //! run to run, so a threshold tight enough to catch a real regression fires
 //! constantly, and one loose enough to stay quiet catches nothing.
@@ -14,7 +15,8 @@ use crate::config::SELF_TOOL;
 use crate::record::{Record, is_builtin_metric};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The only metric a gate may fire on.
+/// The metric every series is gated on. A declared metric gates only when its
+/// own table sets a gate; see [`Gates::of`].
 pub const GATED_METRIC: &str = "instructions";
 
 /// The timing metric shown alongside it, for context only.
@@ -78,11 +80,9 @@ impl Change {
     ///
     /// Whether the gate is enabled is not this function's question: a
     /// report-only series is still held to its threshold, so the report can say
-    /// that it crossed one.
+    /// that it crossed one. Nor is whether this metric gates at all: that is
+    /// [`Gates::of`], which has no gate to hand over for one that does not.
     pub fn exceeds(&self, gate: &Gate) -> bool {
-        if self.metric != GATED_METRIC {
-            return false;
-        }
         // `as f64` rounds a floor above 2^53, far past any worth writing down.
         if self.head - self.base <= gate.min_delta as f64 {
             return false;
@@ -94,7 +94,8 @@ impl Change {
     }
 }
 
-/// When an instruction count has risen far enough to fail `tak compare`.
+/// When an instruction count, or a gated metric, has risen far enough to fail
+/// `tak compare`.
 ///
 /// Policy, not measurement, so it is never recorded: it comes from the settings
 /// and `tak.toml` of whoever runs the comparison. Stored with the records, a
@@ -105,7 +106,8 @@ impl Change {
 pub struct Gate {
     /// Percentage of the base a count may rise by.
     pub pct: f64,
-    /// Instructions a count may rise by, whatever the percentage says.
+    /// Instructions a count may rise by, whatever the percentage says; for a
+    /// metric's gate, units of that metric.
     pub min_delta: u64,
     /// False for a report-only series: still held to its threshold and flagged
     /// when it crosses it, but never a reason to fail.
@@ -169,6 +171,13 @@ pub struct Gates {
     benches: BTreeMap<String, Gate>,
     /// Each declared (benchmark, subject), with every layer applied.
     series: BTreeMap<(String, String), Gate>,
+    /// Each declared (benchmark, subject, metric) whose metric table sets a
+    /// gate. A metric without one is reported and never gated.
+    metrics: BTreeMap<(String, String, String), Gate>,
+    /// Each single-command benchmark's (benchmark, metric) gates, for any
+    /// tool: its one series is recorded as `self`, or under `TAK_TOOL` when
+    /// that is set, and tak.toml cannot know which.
+    bench_metrics: BTreeMap<(String, String), Gate>,
 }
 
 impl Gates {
@@ -178,6 +187,8 @@ impl Gates {
             global,
             benches: BTreeMap::new(),
             series: BTreeMap::new(),
+            metrics: BTreeMap::new(),
+            bench_metrics: BTreeMap::new(),
         }
     }
 
@@ -188,6 +199,18 @@ impl Gates {
     pub fn set_series(&mut self, bench: &str, tool: &str, gate: Gate) {
         self.series
             .insert((bench.to_string(), tool.to_string()), gate);
+    }
+
+    pub fn set_metric(&mut self, bench: &str, tool: &str, metric: &str, gate: Gate) {
+        self.metrics.insert(
+            (bench.to_string(), tool.to_string(), metric.to_string()),
+            gate,
+        );
+    }
+
+    pub fn set_bench_metric(&mut self, bench: &str, metric: &str, gate: Gate) {
+        self.bench_metrics
+            .insert((bench.to_string(), metric.to_string()), gate);
     }
 
     /// The gate for one series: its own, else its benchmark's, else the global
@@ -205,8 +228,49 @@ impl Gates {
             .unwrap_or(self.global)
     }
 
-    fn of(&self, c: &Change) -> Gate {
-        self.get(&c.bench, &c.tool)
+    /// The gate `c` is held to, or `None` for a metric that does not gate:
+    /// one tak measures beside the count, such as wall clock, or a declared
+    /// one whose table sets no gate.
+    pub fn of(&self, c: &Change) -> Option<Gate> {
+        if c.metric == GATED_METRIC {
+            return Some(self.get(&c.bench, &c.tool));
+        }
+        self.metric(&c.bench, &c.tool, &c.metric)
+    }
+
+    /// The gate a declared metric's table sets for one series, if any: the
+    /// subject's own, else a single-command benchmark's, whatever tool name
+    /// its series was recorded under.
+    pub fn metric(&self, bench: &str, tool: &str, metric: &str) -> Option<Gate> {
+        self.metrics
+            .get(&(bench.to_string(), tool.to_string(), metric.to_string()))
+            .or_else(|| {
+                self.bench_metrics
+                    .get(&(bench.to_string(), metric.to_string()))
+            })
+            .copied()
+    }
+
+    /// Whether anything in one series can fail a gate: its instruction count,
+    /// or one of its metrics with an enabled gate of its own. A metric's gate
+    /// does not inherit the series', so turning the instruction gate off
+    /// leaves a binary-size gate in force.
+    pub fn gates_series(&self, bench: &str, tool: &str) -> bool {
+        self.get(bench, tool).enabled
+            || self
+                .metrics
+                .iter()
+                .any(|((b, t, _), g)| b == bench && t == tool && g.enabled)
+            || self
+                .bench_metrics
+                .iter()
+                .any(|((b, _), g)| b == bench && g.enabled)
+    }
+
+    /// Whether any declared metric has a gate. Without one, a report reads
+    /// exactly as it did before metrics could gate.
+    fn any_metric(&self) -> bool {
+        !self.metrics.is_empty() || !self.bench_metrics.is_empty()
     }
 
     /// What these gates hold differently from `base`, by effective value: the
@@ -247,6 +311,24 @@ impl Gates {
             let (mine, theirs) = (self.get(bench, tool), base.get(bench, tool));
             if mine != theirs && !(follows(self, mine) && follows(base, theirs)) {
                 named.insert(name(bench, tool));
+            }
+        }
+        // A metric gate has no fallback, so a change is one side declaring a
+        // gate the other does not, or the two declaring different ones.
+        for key in self.metrics.keys().chain(base.metrics.keys()) {
+            if self.metrics.get(key) != base.metrics.get(key) {
+                let (bench, tool, metric) = key;
+                named.insert(format!("{} {}", name(bench, tool), escape_control(metric)));
+            }
+        }
+        for key in self.bench_metrics.keys().chain(base.bench_metrics.keys()) {
+            if self.bench_metrics.get(key) != base.bench_metrics.get(key) {
+                let (bench, metric) = key;
+                named.insert(format!(
+                    "{} {}",
+                    name(bench, SELF_TOOL),
+                    escape_control(metric)
+                ));
             }
         }
         out.extend(named.iter().map(|n| code(n)));
@@ -292,10 +374,7 @@ impl Comparison {
     pub fn regressions(&self, gates: &Gates) -> Vec<&Change> {
         self.changes
             .iter()
-            .filter(|c| {
-                let gate = gates.of(c);
-                gate.enabled && c.exceeds(&gate)
-            })
+            .filter(|c| gates.of(c).is_some_and(|g| g.enabled && c.exceeds(&g)))
             .collect()
     }
 
@@ -339,24 +418,34 @@ impl Comparison {
     pub fn reported(&self, gates: &Gates) -> Vec<&Change> {
         self.changes
             .iter()
-            .filter(|c| {
-                let gate = gates.of(c);
-                !gate.enabled && c.exceeds(&gate)
-            })
+            .filter(|c| gates.of(c).is_some_and(|g| !g.enabled && c.exceeds(&g)))
             .collect()
     }
 
-    /// Whether every instruction count here is held to the global gate.
+    /// Whether every instruction count here is held to the global gate, and
+    /// nothing else here gates.
     ///
     /// When it is, the report and the error read exactly as they did before
     /// per-benchmark gates existed. Scripts grep them — tak's own perf-pr
     /// workflow among them — and a project that never wrote a per-benchmark
-    /// gate should not have its output change under it.
+    /// gate should not have its output change under it. A gated metric makes
+    /// it false: the uniform wording names the gate as `N%` with a floor in
+    /// instructions, which says nothing true about a metric's own gate.
     pub fn gated_uniformly(&self, gates: &Gates) -> bool {
+        self.counts_gated_uniformly(gates)
+            && !self
+                .changes
+                .iter()
+                .any(|c| c.metric != GATED_METRIC && gates.of(c).is_some())
+    }
+
+    /// Whether every instruction count here is held to the global gate,
+    /// whatever the metrics do: the main table's gate column is about counts.
+    fn counts_gated_uniformly(&self, gates: &Gates) -> bool {
         self.changes
             .iter()
             .filter(|c| c.metric == GATED_METRIC)
-            .all(|c| gates.of(c) == gates.global)
+            .all(|c| gates.of(c) == Some(gates.global))
     }
 
     /// True when there is nothing to compare — no overlapping series at all.
@@ -585,7 +674,7 @@ pub fn markdown(c: &Comparison, trend: &Trend, gates: &Gates, credit: bool) -> S
     } else {
         out.push_str(&table(c, trend, gates));
         out.push_str(&allocations(c));
-        out.push_str(&custom_table(c));
+        out.push_str(&custom_table(c, gates));
     }
 
     if let Some(line) = &c.gate_source {
@@ -594,10 +683,14 @@ pub fn markdown(c: &Comparison, trend: &Trend, gates: &Gates, credit: bool) -> S
     out.push_str(&unused_acceptances(c, gates));
     out.push_str(&ignored_trailers(c));
     out.push_str(&outliers(c));
-    out.push_str(
+    out.push_str(if gates.any_metric() {
+        "\n<sub>Instruction counts gate, and so do metrics whose table sets a `gate`. \
+         Wall clock is shown for context — on identical hardware it moves 4-20% run to \
+         run.</sub>\n"
+    } else {
         "\n<sub>Only instruction counts gate. Wall clock is shown for context — \
-         on identical hardware it moves 4-20% run to run.</sub>\n",
-    );
+         on identical hardware it moves 4-20% run to run.</sub>\n"
+    });
     if credit {
         out.push_str(CREDIT);
     }
@@ -665,8 +758,9 @@ fn table(c: &Comparison, trend: &Trend, gates: &Gates) -> String {
         .any(|k| trend.get(k).is_some_and(|v| v.len() > 1));
     // Only when some row is held to something other than the global gate. A
     // column that says `1%` on every row is noise, and it would change the
-    // report of every project that never wrote a per-benchmark gate.
-    let uniform = c.gated_uniformly(gates);
+    // report of every project that never wrote a per-benchmark gate. Counts
+    // only: a gated metric has a column in its own table.
+    let uniform = c.counts_gated_uniformly(gates);
 
     let mut header = vec![("benchmark", "---")];
     if any_trend {
@@ -703,19 +797,12 @@ fn table(c: &Comparison, trend: &Trend, gates: &Gates) -> String {
         }
         match ins {
             Some(ch) => {
-                // A report-only row that crossed its threshold says so in
-                // words: the warning sign means "this fails", and a row that
-                // cannot fail should not wear it. An accepted row is marked
-                // too, so it cannot be read as a passing one by someone who
-                // only scans the table.
-                let flag = match (ch.exceeds(&gate), gate.enabled) {
-                    (true, true) if c.accepted.covers(bench) => " (accepted)",
-                    (true, true) => " ⚠️",
-                    (true, false) => " (not gated)",
-                    (false, _) => "",
-                };
                 cells.push(format!("{} → {}", thousands(ch.base), thousands(ch.head)));
-                cells.push(format!("**{}**{flag}", signed_pct(ch.pct())));
+                cells.push(format!(
+                    "**{}**{}",
+                    signed_pct(ch.pct()),
+                    flag(c, ch, &gate)
+                ));
             }
             None => cells.extend(["—".into(), "—".into()]),
         }
@@ -738,7 +825,7 @@ fn table(c: &Comparison, trend: &Trend, gates: &Gates) -> String {
     }
 
     out.push('\n');
-    out.push_str(&verdict(c, gates, uniform));
+    out.push_str(&verdict(c, gates, c.gated_uniformly(gates)));
     out
 }
 
@@ -755,9 +842,9 @@ fn verdict(c: &Comparison, gates: &Gates, uniform: bool) -> String {
         changes
             .iter()
             .map(|ch| {
-                let mut s = format!("`{}` {}", name(&ch.bench, &ch.tool), signed_pct(ch.pct()));
+                let mut s = format!("{} {}", label(ch), signed_pct(ch.pct()));
                 if annotate {
-                    s.push_str(&format!(" (gate {})", gates.of(ch).threshold()));
+                    s.push_str(&threshold(gates, ch));
                 }
                 s
             })
@@ -806,7 +893,7 @@ fn verdict(c: &Comparison, gates: &Gates, uniform: bool) -> String {
     let any_gated = c
         .changes
         .iter()
-        .any(|ch| ch.metric == GATED_METRIC && gates.of(ch).enabled);
+        .any(|ch| gates.of(ch).is_some_and(|g| g.enabled));
     if !any_gated {
         // "No gated benchmark rose" is true of a table with none, and reads
         // as a pass. Saying there was nothing to fail is the honest verdict.
@@ -825,7 +912,7 @@ fn verdict(c: &Comparison, gates: &Gates, uniform: bool) -> String {
         &accepted,
         "their gate",
         !failures.is_empty(),
-        |ch| format!(" (gate {})", gates.of(ch).threshold()),
+        |ch| threshold(gates, ch),
     ));
     let reported = c.reported(gates);
     if !reported.is_empty() {
@@ -898,10 +985,12 @@ fn allocations(c: &Comparison) -> String {
 /// keeps exactly the table it had. One row per series and metric, in the
 /// order `compare` produced them, which groups a series' metrics together.
 ///
-/// Never flagged: nothing here gates, whatever it did. A declared metric is a
-/// number from a file or a script tak knows nothing about, and nothing has
-/// shown it to be as repeatable as an instruction count.
-fn custom_table(c: &Comparison) -> String {
+/// Flagged as the main table flags a count, but only where the metric's own
+/// table sets a gate: a declared metric is a number from a file or a script
+/// tak knows nothing about, and gates only when the project says it is as
+/// repeatable as an instruction count. With no gated metric anywhere, the
+/// table reads exactly as it did before metrics could gate.
+fn custom_table(c: &Comparison, gates: &Gates) -> String {
     let rows: Vec<&Change> = c
         .changes
         .iter()
@@ -910,26 +999,77 @@ fn custom_table(c: &Comparison) -> String {
     if rows.is_empty() {
         return String::new();
     }
-    let mut out = String::from("\n| benchmark | metric | value | Δ |\n|---|---|---:|---:|\n");
+    let gated = gates.any_metric();
+    let mut out = if gated {
+        String::from("\n| benchmark | metric | value | Δ | gate |\n|---|---|---:|---:|---|\n")
+    } else {
+        String::from("\n| benchmark | metric | value | Δ |\n|---|---|---:|---:|\n")
+    };
     // Escaped like the main table's names. `tak.toml` only lets a metric be
     // named in `[a-z0-9_]`, but these come from notes, which any writer may
     // have produced: a `|` would shift the columns and a newline would start
     // a report line of its own.
     for ch in rows {
+        let gate = gates.of(ch);
         out.push_str(&format!(
-            "| {} | {} | {} → {} | {} |\n",
+            "| {} | {} | {} → {} | {}{} |",
             cell(&name(&ch.bench, &ch.tool)),
             cell(&escape_control(&ch.metric)),
             plain(ch.base),
             plain(ch.head),
-            signed_pct(ch.pct())
+            signed_pct(ch.pct()),
+            gate.map_or("", |g| flag(c, ch, &g))
         ));
+        if gated {
+            out.push_str(&format!(
+                " {} |",
+                gate.map_or_else(|| "—".to_string(), |g| g.describe())
+            ));
+        }
+        out.push('\n');
     }
-    out.push_str(
+    out.push_str(if gated {
+        "\n<sub>Metrics declared in tak.toml are reported, and gated only where their table \
+         sets a `gate`. As for every metric, lower is taken as better.</sub>\n"
+    } else {
         "\n<sub>Metrics declared in tak.toml are reported, never gated. As for every \
-         metric, lower is taken as better.</sub>\n",
-    );
+         metric, lower is taken as better.</sub>\n"
+    });
     out
+}
+
+/// How a row that crossed its gate is marked, the same in every table. A
+/// report-only row says so in words: the warning sign means "this fails", and
+/// a row that cannot fail should not wear it. An accepted row is marked too,
+/// so it cannot be read as a passing one by someone who only scans the table.
+fn flag(c: &Comparison, ch: &Change, gate: &Gate) -> &'static str {
+    match (ch.exceeds(gate), gate.enabled) {
+        (true, true) if c.accepted.covers(&ch.bench) => " (accepted)",
+        (true, true) => " ⚠️",
+        (true, false) => " (not gated)",
+        (false, _) => "",
+    }
+}
+
+/// A change as a verdict names it: the series, as a code span, and for a
+/// declared metric the metric too, since one benchmark can fail on its count
+/// and on its size at once.
+fn label(ch: &Change) -> String {
+    let series = format!("`{}`", name(&ch.bench, &ch.tool));
+    if ch.metric == GATED_METRIC {
+        series
+    } else {
+        format!("{series} {}", code(&ch.metric))
+    }
+}
+
+/// ` (gate 5%)`, for a verdict entry, or nothing for a change that does not
+/// gate, which no verdict lists.
+fn threshold(gates: &Gates, ch: &Change) -> String {
+    gates
+        .of(ch)
+        .map(|g| format!(" (gate {})", g.threshold()))
+        .unwrap_or_default()
 }
 
 /// A custom metric's value: separated like a count when it is whole, which
@@ -970,8 +1110,13 @@ fn accepted_line(
         accepted
             .iter()
             .map(|ch| format!(
-                "{} on {} {}{} ({})",
+                "{}{} on {} {}{} ({})",
                 code(&name(&ch.bench, &ch.tool)),
+                if ch.metric == GATED_METRIC {
+                    String::new()
+                } else {
+                    format!(" {}", code(&ch.metric))
+                },
                 code(&ch.runner),
                 signed_pct(ch.pct()),
                 gate_of(ch),
@@ -1113,19 +1258,19 @@ fn unused_acceptances(c: &Comparison, gates: &Gates) -> String {
     let mut unknown = Vec::new();
     for (bench, _) in c.accepted.iter() {
         let entry = format!("{} ({})", code(bench), c.accepted.describe(bench));
-        let counted: Vec<&Change> = c
+        // Everything of this benchmark's that gates: its counts, and any
+        // metric with a gate of its own. An acceptance covers them all.
+        let counted: Vec<(&Change, Gate)> = c
             .changes
             .iter()
-            .filter(|ch| ch.bench == bench && ch.metric == GATED_METRIC)
+            .filter(|ch| ch.bench == bench)
+            .filter_map(|ch| gates.of(ch).map(|g| (ch, g)))
             .collect();
         if !c.changes.iter().any(|ch| ch.bench == bench) {
             unknown.push(entry);
-        } else if counted.iter().any(|ch| {
-            let gate = gates.of(ch);
-            gate.enabled && ch.exceeds(&gate)
-        }) {
+        } else if counted.iter().any(|(ch, g)| g.enabled && ch.exceeds(g)) {
             // Accepted something.
-        } else if !counted.is_empty() && counted.iter().all(|ch| !gates.of(ch).enabled) {
+        } else if !counted.is_empty() && counted.iter().all(|(_, g)| !g.enabled) {
             report_only.push(entry);
         } else {
             quiet.push(entry);
@@ -1380,7 +1525,12 @@ mod tests {
             metric: WALL_METRIC.into(),
             ..rise
         };
-        assert!(!wall.exceeds(&gate(0.0, 0, true)), "wall clock never gates");
+        // Not `exceeds`'s question: there is no gate to hold it to.
+        assert_eq!(
+            Gates::uniform(gate(0.0, 0, true)).of(&wall),
+            None,
+            "wall clock never gates"
+        );
     }
 
     /// The floor holds from a zero base too: without it, zero to anything
@@ -1992,7 +2142,7 @@ mod tests {
     /// Declared metrics get a table of their own and never gate, however far
     /// they move; the main table is exactly what it was without them.
     #[test]
-    fn custom_metrics_are_a_separate_table_and_never_gate() {
+    fn custom_metrics_without_a_gate_are_reported_and_never_gate() {
         let with = |bytes: f64, kb: f64| {
             let mut r = rec("a", "gha", 1_000_000.0, 10.0);
             r.metrics.insert("binary_bytes".into(), bytes);
@@ -2029,6 +2179,133 @@ mod tests {
         assert_eq!(
             header(&markdown(&c, &Trend::new(), &g(1.0), false)),
             header(&md)
+        );
+    }
+
+    /// A binary's size, for the gated-metric tests: the count unchanged, so
+    /// anything that fails is the metric.
+    fn sized(bench: &str, bytes: f64) -> Record {
+        let mut r = rec(bench, "gha", 1_000_000.0, 10.0);
+        r.metrics.insert("binary_bytes".into(), bytes);
+        r.metrics.insert("bundle_kb".into(), 10.0);
+        r
+    }
+
+    fn size_gated(gate: Gate) -> Gates {
+        let mut gates = g(1.0);
+        gates.set_metric("a", SELF_TOOL, "binary_bytes", gate);
+        gates
+    }
+
+    /// A metric whose table sets a gate fails the comparison as a count
+    /// would, in a verdict scripts already match, while one beside it with
+    /// no gate stays report-only. The main table keeps its columns.
+    #[test]
+    fn a_metric_with_a_gate_fails_on_its_own_rise() {
+        let c = compare(&[sized("a", 4_000_000.0)], &[sized("a", 4_100_000.0)]);
+        let gates = size_gated(gate(1.0, 4096, true));
+        let failures = c.failures(&gates);
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].metric, "binary_bytes");
+        assert!(!c.gated_uniformly(&gates));
+
+        let md = markdown(&c, &Trend::new(), &gates, false);
+        assert!(
+            md.lines()
+                .next()
+                .unwrap()
+                .starts_with("| benchmark | instructions | Δ | wall (min) |"),
+            "{md}"
+        );
+        assert!(
+            md.contains("| benchmark | metric | value | Δ | gate |"),
+            "{md}"
+        );
+        assert!(
+            md.contains(
+                "| a | binary_bytes | 4,000,000 → 4,100,000 | +2.50% ⚠️ | 1%, floor 4,096 |"
+            ),
+            "{md}"
+        );
+        assert!(
+            md.contains("| a | bundle_kb | 10 → 10 | +0.00% | — |"),
+            "{md}"
+        );
+        assert!(
+            md.contains(
+                "\n**1 benchmark(s) above their gate:** `a` `binary_bytes` +2.50% \
+                 (gate 1%, floor 4,096)\n"
+            ),
+            "{md}"
+        );
+        assert!(
+            md.contains("gated only where their table sets a `gate`"),
+            "{md}"
+        );
+    }
+
+    /// The floor is in the metric's own unit, and holds as a count's does.
+    #[test]
+    fn a_metric_rise_under_its_floor_passes() {
+        let c = compare(&[sized("a", 100_000.0)], &[sized("a", 103_000.0)]);
+        let gates = size_gated(gate(1.0, 4096, true));
+        assert!(c.regressions(&gates).is_empty());
+        let md = markdown(&c, &Trend::new(), &gates, false);
+        assert!(
+            md.contains("No gated benchmark rose beyond its gate."),
+            "{md}"
+        );
+    }
+
+    /// Report-only and accepted work for a metric as for a count, and the
+    /// gate is the series' own: another benchmark's size is not held to it.
+    #[test]
+    fn a_metric_gate_can_be_report_only_or_accepted() {
+        let both = |bytes| [sized("a", bytes), sized("b", bytes)];
+        let c = compare(&both(4_000_000.0), &both(5_000_000.0));
+
+        let gates = size_gated(gate(1.0, 0, false));
+        assert!(c.failures(&gates).is_empty());
+        assert_eq!(c.reported(&gates).len(), 1);
+        let md = markdown(&c, &Trend::new(), &gates, false);
+        assert!(
+            md.contains("+25.00% (not gated) | report only (1%) |"),
+            "{md}"
+        );
+        assert!(md.contains("| b | binary_bytes | 4,000,000 → 5,000,000 | +25.00% | — |"));
+        assert!(
+            md.contains(
+                "**1 report-only benchmark(s) above their gate, not failing:** \
+                 `a` `binary_bytes` +25.00% (gate 1%)"
+            ),
+            "{md}"
+        );
+
+        let c = c.with_accepted(accepting("a", Source::Flag));
+        let gates = size_gated(gate(1.0, 0, true));
+        assert!(c.failures(&gates).is_empty());
+        let md = markdown(&c, &Trend::new(), &gates, false);
+        assert!(md.contains("+25.00% (accepted) |"), "{md}");
+        assert!(
+            md.contains("`a` `binary_bytes` on `gha` +25.00% (gate 1%) (`--accept`)"),
+            "{md}"
+        );
+        assert!(!md.contains("nothing was accepted"), "{md}");
+    }
+
+    /// A metric gate added or changed on the head is named like any other
+    /// gate change, with its metric.
+    #[test]
+    fn a_metric_gate_change_is_named() {
+        let base = g(1.0);
+        let head = size_gated(gate(1.0, 0, true));
+        assert_eq!(
+            head.changes_from(&base, &BTreeSet::new()),
+            vec!["`a binary_bytes`".to_string()]
+        );
+        assert!(
+            head.changes_from(&head.clone(), &BTreeSet::new())
+                .is_empty()
         );
     }
 

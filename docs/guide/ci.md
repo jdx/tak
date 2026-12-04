@@ -148,9 +148,13 @@ Each benchmark can have its own gate in `tak.toml`: a different percentage, an a
 like the rest of its gate, from the base revision's `tak.toml`; see
 [where the gate comes from](#where-the-gate-comes-from).
 
-When some benchmark's gate differs from `[gate]`, the verdict says
+A `file` metric such as a binary's size can gate too, with a `gate` in its own table; see
+[gating a metric](/guide/configuration#gating-a-metric).
+
+When some benchmark's gate differs from `[gate]`, or any metric has a gate, the verdict says
 `N benchmark(s) above their gate` instead of `N benchmark(s) above the 1% gate`, and a
-report-only benchmark that rose is listed as `N report-only benchmark(s) above their gate`.
+report-only benchmark that rose is listed as `N report-only benchmark(s) above their gate`. A
+metric's regression is listed as `` `bench` `metric` ``, after the benchmark's name.
 Classify a result by its exit status first. `tak compare` exits non-zero only for a regression
 in a gated benchmark, for an empty comparison unless `allow_empty` is on, or for an error. The
 report echoes text from the change under test, such as benchmark names and trailer values, so

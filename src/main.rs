@@ -147,9 +147,10 @@ enum Cmd {
         /// regression.
         #[usage(long, value_name = "NAME")]
         baseline: Option<String>,
-        /// With --baseline, fail when an instruction count rose beyond its
-        /// gate — the one `tak compare` would apply — or when a gated benchmark
-        /// could not be compared. `allow_empty` (`--allow-empty`) passes, with a
+        /// With --baseline, fail when an instruction count, or a `file` metric
+        /// whose table sets a `gate`, rose beyond its gate — the one `tak
+        /// compare` would apply — or when a gated benchmark could not be
+        /// compared. `allow_empty` (`--allow-empty`) passes, with a
         /// warning, a run where nothing was compared at all.
         #[usage(long)]
         gate: bool,
@@ -244,7 +245,8 @@ enum Cmd {
     /// Compare this commit's measurements against another's.
     ///
     /// Fails when an instruction count has risen by more than `gate_pct` and
-    /// `gate_min_delta`, or by more than a benchmark's own `gate`, or when no
+    /// `gate_min_delta`, or by more than a benchmark's own `gate`, or when a
+    /// `file` metric whose table sets a `gate` has risen beyond it, or when no
     /// series was measured on both sides, unless `allow_empty` (`--allow-empty`)
     /// is on, which passes that case with a warning. The gate comes from BASE's
     /// tak.toml, not the working tree's, so a change cannot loosen its own;
@@ -1359,10 +1361,22 @@ fn report_against(
             )
         })
         .collect();
-    let gaps: Vec<_> = baseline::gaps(&against.records, &current, &count_failed)
+    let mut gaps: Vec<_> = baseline::gaps(&against.records, &current, &count_failed)
         .into_iter()
         .filter(|(k, _)| gates.get(&k.0, &k.1).enabled)
         .collect();
+    // A metric's gate leaves a gap of its own: a size gate added since the
+    // baseline was saved compared nothing, and `--gate` passed on the count.
+    // Not for a series already named, whose gap fails the gate either way.
+    let named: BTreeSet<compare::Key> = gaps.iter().map(|(k, _)| k.clone()).collect();
+    gaps.extend(
+        baseline::metric_gaps(&against.records, &current, |k, m| {
+            gates.metric(&k.0, &k.1, m).is_some_and(|g| g.enabled)
+        })
+        .into_iter()
+        .filter(|(k, _)| !named.contains(k)),
+    );
+    gaps.sort_by(|a, b| a.0.cmp(&b.0));
     let keys: BTreeSet<compare::Key> = current
         .iter()
         .map(|r| (r.bench.clone(), r.tool.clone(), r.runner.clone()))
@@ -1373,7 +1387,7 @@ fn report_against(
     // count that failed or a check that failed, which are this run's own
     // measurement going wrong rather than history that is missing, and not a
     // run of report-only benchmarks, which passes on that ground and says so.
-    let enabled = |bench: &str, tool: &str| gates.get(bench, tool).enabled;
+    let enabled = |bench: &str, tool: &str| gates.gates_series(bench, tool);
     comparison.allowed_empty = allow_empty
         && comparison.is_empty()
         && keys.iter().any(|k| enabled(&k.0, &k.1))
@@ -1490,7 +1504,7 @@ fn gate_against(
 ) -> Result<()> {
     let failing: Vec<&FailedCheck> = failing
         .iter()
-        .filter(|f| gates.get(&f.bench, &f.tool).enabled)
+        .filter(|f| gates.gates_series(&f.bench, &f.tool))
         .collect();
     if !failing.is_empty() {
         bail!(
@@ -1500,7 +1514,6 @@ fn gate_against(
         );
     }
     let comparison = &compared.comparison;
-    let enabled = |bench: &str, tool: &str| gates.get(bench, tool).enabled;
     // Report-only never fails, so a run of nothing else passes, counted or
     // not. It says so on stderr as well as in the table: an exit status of 0
     // from `--gate` otherwise reads, to a script, as "checked and fine".
@@ -1514,7 +1527,13 @@ fn gate_against(
         );
         Ok(())
     };
-    if !compared.measured.iter().any(|k| enabled(&k.0, &k.1)) {
+    // A metric's gate counts here too: turning a benchmark's instruction gate
+    // off leaves the gate on its binary's size in force.
+    if !compared
+        .measured
+        .iter()
+        .any(|k| gates.gates_series(&k.0, &k.1))
+    {
         return nothing_gated("every benchmark measured is report-only");
     }
     // Decided in `report_against`, which has already said so in the report.
@@ -1537,22 +1556,21 @@ fn gate_against(
             describe_gaps(&compared.gaps)
         );
     }
-    if !comparison
+    // A metric whose table sets a gate counts as much as an instruction
+    // count: a project that gates only a binary's size has something to gate.
+    let gated: Vec<compare::Gate> = comparison
         .changes
         .iter()
-        .any(|c| c.metric == compare::GATED_METRIC)
-    {
+        .filter_map(|c| gates.of(c))
+        .collect();
+    if gated.is_empty() {
         bail!(
-            "nothing to gate: no instruction count was measured both in this run and in \
-             baseline `{}`",
+            "nothing to gate: no instruction count or gated metric was measured both in this \
+             run and in baseline `{}`",
             against.name
         );
     }
-    if !comparison
-        .changes
-        .iter()
-        .any(|c| c.metric == compare::GATED_METRIC && enabled(&c.bench, &c.tool))
-    {
+    if !gated.iter().any(|g| g.enabled) {
         return nothing_gated("every benchmark compared by instruction count is report-only");
     }
     let regressions = comparison.regressions(gates);

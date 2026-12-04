@@ -109,23 +109,31 @@ is never gated.
   warning names them and nothing is compared for it.
 - `--baseline` reports and exits 0 whatever the numbers say. If a check failed, the report
   says so under the table, because a subject that skips its work usually looks faster.
-- Add `--gate` to fail when an instruction count rose beyond its gate. Each benchmark is held
-  to the same gate `tak compare` would use, from `[gate]` and the benchmark's own `gate`
-  table (see [regression gate](/guide/configuration#regression-gate)). That includes the
-  `min_delta` floor. A report-only benchmark (`gate = { enabled = false }`) is flagged but
-  never fails `--gate`. When every benchmark measured or compared is report-only, `--gate`
-  passes and prints a note that nothing was gated.
+- Add `--gate` to fail when an instruction count, or a gated `file` metric, rose beyond its
+  gate. Each series' count is held to the gate `tak compare` would use: `[gate]`, then the
+  `gate` tables of its benchmark and subject, stacked in that order (see
+  [regression gate](/guide/configuration#regression-gate)), `min_delta` floor included. A
+  series whose gate ends up with `enabled = false` is flagged but never fails `--gate` on its
+  count. A metric is held to its own `gate` instead: only an unset `pct` comes from `[gate]`,
+  its `min_delta` is in the metric's unit and defaults to 0, and it gates even when the
+  count's gate is disabled. A benchmark is report-only when none of its gates is enabled.
+  When every benchmark measured or compared is report-only, `--gate` passes and prints a note
+  that nothing was gated.
 - An ad-hoc run (`tak run --baseline NAME -- CMD`) doesn't depend on the benchmarks
   `tak.toml` declares, so an invalid benchmark in the file can't block the report. With
   `--gate` it reads the benchmark's own gate, so `--gate` needs a `tak.toml` that loads. If it
   doesn't, the run fails before measuring and shows the configuration error.
 - `--gate` also fails for a gated benchmark it could not check:
   - nothing ran;
-  - no instruction count appears on both sides;
-  - a benchmark measured in this run cannot be compared on this runner class: its count
+  - nothing gated appears on both sides: no instruction count, and no metric with an enabled
+    gate;
+  - a benchmark whose count is gated cannot be compared on this runner class: its count
     failed or counters were off, it is new since the baseline was saved, or the baseline
     holds it only for other runner classes. A count that was requested and failed while
     Valgrind was present always counts here, even for a benchmark new since the baseline;
+  - a metric with an enabled gate was measured in this run, and the baseline holds its
+    benchmark on this runner class without it, as when the gate was added after the baseline
+    was saved;
   - a check failed.
 
   A gate that passed in those cases would pass changes it never measured.

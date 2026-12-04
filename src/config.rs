@@ -225,7 +225,7 @@ pub enum CountUntil {
 /// table with both or neither can name the metric and say what is wrong,
 /// instead of serde's "data did not match any variant".
 ///
-/// Unknown keys are refused, unlike in the tables around it: with only two
+/// Unknown keys are refused, unlike in the tables around it: with only a few
 /// keys to spell, a typo such as `fiel = "new.bin"` next to an old `file`
 /// would otherwise go on recording the old file's size without a word.
 #[derive(Debug, Clone, Deserialize)]
@@ -235,6 +235,10 @@ struct MetricDecl {
     file: Option<String>,
     /// A command that prints the value on stdout.
     cmd: Option<Cmd>,
+    /// When a rise fails `tak compare`. Part of the metric's table, so it
+    /// layers with it: a more specific layer's table replaces it whole, gate
+    /// and all, which is what a subject that measures a different file needs.
+    gate: Option<GateDecl>,
 }
 
 impl MetricDecl {
@@ -244,9 +248,31 @@ impl MetricDecl {
             (None, None) => bail!("needs `file` or `cmd`"),
             (Some(f), None) if f.trim().is_empty() => bail!("`file` is empty"),
             (Some(f), None) => Ok(MetricSource::File(PathBuf::from(f))),
+            // A file's size is the same every time the same build writes it,
+            // which is what lets it gate as an instruction count does. A
+            // command's output carries no such promise: it can read a clock,
+            // the network or a cache, and a gate on it would fail pull
+            // requests on noise. Refused rather than ignored, so a `gate`
+            // never sits in the file looking set.
+            (None, Some(_)) if self.gate.is_some() => bail!(
+                "sets `gate` on a `cmd` metric; only a `file` metric can gate, since a \
+                 file's size is deterministic and a command's output is not known to be"
+            ),
             (None, Some(c)) => Ok(MetricSource::Cmd(c.argv().context("cmd")?)),
         }
     }
+}
+
+/// Every layer's metric tables merged by name, least specific first, a later
+/// layer's table replacing an earlier one's whole: a subject switching
+/// `binary_bytes` from `file` to `cmd` must not end up with both, nor keep a
+/// gate written for the file.
+fn merged_metrics<'a>(layers: &[&'a Layer]) -> BTreeMap<&'a String, &'a MetricDecl> {
+    let mut decls = BTreeMap::new();
+    for l in layers {
+        decls.extend(&l.metric);
+    }
+    decls
 }
 
 /// Where a custom metric's value comes from, resolved.
@@ -362,9 +388,10 @@ pub struct SubjectDecl {
 #[derive(Debug, Default, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GateDecl {
-    /// Percentage of the base an instruction count may rise by.
+    /// Percentage of the base an instruction count, or a metric, may rise by.
     pct: Option<f64>,
-    /// Instructions a count may rise by, whatever the percentage.
+    /// Instructions a count may rise by, whatever the percentage; in a
+    /// metric's table, units of that metric.
     min_delta: Option<u64>,
     /// False reports the series and never fails on it.
     enabled: Option<bool>,
@@ -684,18 +711,12 @@ impl Config {
             .bench
             .get(name)
             .with_context(|| format!("no benchmark `{name}`"))?;
-        let group = match &b.group {
-            Some(g) => Some(
-                self.group
-                    .get(g)
-                    .with_context(|| format!("names group `{g}`, but there is no [group.{g}]"))?,
-            ),
-            None => None,
-        };
-        let base: Vec<&Layer> = [Some(&self.defaults), group, Some(&b.layer)]
-            .into_iter()
-            .flatten()
-            .collect();
+        if let Some(g) = &b.group
+            && !self.group.contains_key(g)
+        {
+            bail!("names group `{g}`, but there is no [group.{g}]");
+        }
+        let base = self.stack(b, None);
         if let Some(cmd) = &b.cmd {
             if b.is_multi() {
                 bail!("declares both `cmd` and subjects; use one or the other");
@@ -728,9 +749,7 @@ impl Config {
                     .and_then(|d| d.counters)
                     .or_else(|| shared.and_then(|d| d.counters))
                     .unwrap_or(false);
-                let mut layers = base.clone();
-                layers.extend(shared.map(|d| &d.layer));
-                layers.extend(local.map(|d| &d.layer));
+                let layers = self.stack(b, Some(n));
                 resolve(n, cmd, counters, when, &layers).with_context(|| format!("subject `{n}`"))
             })
             .collect()
@@ -738,6 +757,27 @@ impl Config {
 }
 
 impl Config {
+    /// The layers a series of benchmark `b` stacks, least specific first:
+    /// defaults, the benchmark's group, the benchmark, then for a subject the
+    /// shared `[subject.NAME]` and the benchmark's own subject table. One
+    /// list for [`Config::subjects`] and [`Config::gates`], so a metric's gate
+    /// is read from the same table its value is.
+    ///
+    /// A group that does not exist is left out; [`Config::subjects`] refuses
+    /// it, and `parse` calls that for every benchmark.
+    fn stack<'a>(&'a self, b: &'a Bench, subject: Option<&str>) -> Vec<&'a Layer> {
+        let group = b.group.as_ref().and_then(|g| self.group.get(g));
+        let mut layers: Vec<&Layer> = [Some(&self.defaults), group, Some(&b.layer)]
+            .into_iter()
+            .flatten()
+            .collect();
+        if let Some(n) = subject {
+            layers.extend(self.subject.get(n).map(|d| &d.layer));
+            layers.extend(b.subject.get(n).map(|d| &d.layer));
+        }
+        layers
+    }
+
     /// Every settings layer in the file, with where it is.
     fn layers(&self) -> Vec<(String, &Layer)> {
         let mut out = vec![("defaults".to_string(), &self.defaults)];
@@ -780,9 +820,19 @@ impl Config {
         out
     }
 
-    /// Every `gate` table in the file, with where it is.
+    /// Every `gate` table in the file, with where it is: a benchmark's or a
+    /// subject's, and a metric's in any layer.
     fn gate_decls(&self) -> Vec<(String, &GateDecl)> {
         let mut out = Vec::new();
+        for (place, l) in self.layers() {
+            for (name, m) in &l.metric {
+                out.extend(
+                    m.gate
+                        .as_ref()
+                        .map(|g| (format!("{place}.metric.{name}.gate"), g)),
+                );
+            }
+        }
         for (n, d) in &self.subject {
             out.extend(d.gate.as_ref().map(|g| (format!("subject.{n}.gate"), g)));
         }
@@ -809,9 +859,44 @@ impl Config {
     /// `when` is not consulted. It decides whether a series is measured, and a
     /// series that was measured on either side is compared under the gate the
     /// file gives it, whichever machine is reading the notes.
+    ///
+    /// A metric's gate stands apart from the series' instruction gate: it
+    /// takes only `[gate]`'s percentage when it sets none, because a
+    /// benchmark's gate and `[gate]`'s floor are written in instructions, and
+    /// a floor of 20,000 instructions means nothing as bytes. Its own
+    /// `min_delta` is in the metric's unit and defaults to 0.
     pub fn gates(&self, global: Gate) -> Gates {
         let mut gates = Gates::uniform(global);
+        let metric_base = Gate {
+            pct: global.pct,
+            min_delta: 0,
+            enabled: true,
+        };
         for (name, b) in &self.bench {
+            let tools: Vec<&str> = if b.is_multi() {
+                b.subjects
+                    .iter()
+                    .chain(b.subject.keys())
+                    .map(String::as_str)
+                    .collect()
+            } else {
+                vec![SELF_TOOL]
+            };
+            for tool in tools {
+                let subject = b.is_multi().then_some(tool);
+                for (metric, decl) in merged_metrics(&self.stack(b, subject)) {
+                    let Some(g) = &decl.gate else { continue };
+                    let gate = g.over(metric_base);
+                    // A single-command series is recorded under `TAK_TOOL`
+                    // when that is set, so its gate is the benchmark's, for
+                    // whatever name the notes hold.
+                    if b.is_multi() {
+                        gates.set_metric(name, tool, metric, gate);
+                    } else {
+                        gates.set_bench_metric(name, metric, gate);
+                    }
+                }
+            }
             let bench = b.gate.map_or(global, |d| d.over(global));
             gates.set_bench(name, bench);
             if !b.is_multi() {
@@ -985,14 +1070,7 @@ fn resolve(
             None => DEFAULT_OK_EXIT_CODES.to_vec(),
         },
         metrics: {
-            // By name, a later layer's table replacing an earlier one's
-            // whole: a subject switching `binary_bytes` from `file` to `cmd`
-            // must not end up with both.
-            let mut decls: BTreeMap<&String, &MetricDecl> = BTreeMap::new();
-            for l in layers {
-                decls.extend(&l.metric);
-            }
-            decls
+            merged_metrics(layers)
                 .into_iter()
                 .map(|(name, decl)| {
                     let source = decl.resolve().with_context(|| format!("metric `{name}`"))?;
@@ -2450,6 +2528,104 @@ cmd = "mycli 'two words'""#,
         let local = "[bench.b.subject.s]\ncmd = \"y\"\ngate = { pct = -2.0 }";
         let msg = format!("{:#}", Config::parse(local).unwrap_err());
         assert!(msg.contains("bench.b.subject.s.gate.pct"), "{msg}");
+    }
+
+    /// A metric's gate layers with the metric: set once in `[defaults]`, it
+    /// reaches every benchmark and subject, takes its percentage from `[gate]`
+    /// unless it names one, and leaves `min_delta` at 0 rather than borrowing
+    /// the instruction floor, which is in instructions, not bytes.
+    #[test]
+    fn a_metric_gate_layers_with_its_metric() {
+        let c = Config::parse(
+            r#"
+            [gate]
+            pct = 2.0
+            min_delta = 50000
+
+            [defaults.metric.binary_bytes]
+            file = "target/release/x"
+            gate = { min_delta = 4096 }
+
+            [subject.ours]
+            cmd = "ours"
+            [subject.theirs]
+            cmd = "theirs"
+            # Replaced whole, so the gate goes with the table it was in.
+            [subject.theirs.metric.binary_bytes]
+            file = "target/release/theirs"
+
+            [bench.single]
+            cmd = "x"
+            gate = { pct = 9.0 }
+            [bench.single.metric.bundle_bytes]
+            file = "dist/app.js"
+            gate = { pct = 0.5, enabled = false }
+
+            [bench.cmp]
+            subjects = ["ours", "theirs"]
+            "#,
+        )
+        .unwrap();
+        let global = gate(2.0, 50000, true);
+        let gates = c.gates(global);
+        assert_eq!(
+            gates.metric("single", SELF_TOOL, "binary_bytes"),
+            Some(gate(2.0, 4096, true)),
+            "from [gate], not the benchmark's instruction gate"
+        );
+        assert_eq!(
+            gates.metric("single", SELF_TOOL, "bundle_bytes"),
+            Some(gate(0.5, 0, false))
+        );
+        assert_eq!(
+            gates.metric("cmp", "ours", "binary_bytes"),
+            Some(gate(2.0, 4096, true))
+        );
+        assert_eq!(gates.metric("cmp", "theirs", "binary_bytes"), None);
+        assert_eq!(
+            gates.metric("single", "custom", "binary_bytes"),
+            Some(gate(2.0, 4096, true)),
+            "a single-command series recorded under TAK_TOOL keeps its benchmark's metric gate"
+        );
+        assert!(gates.gates_series("single", "custom"));
+        assert_eq!(
+            gates.get("single", SELF_TOOL),
+            gate(9.0, 50000, true),
+            "the instruction gate is untouched"
+        );
+    }
+
+    /// A file's size is the same on every run; a command's output is
+    /// whatever the command prints, so it does not get to fail a pull
+    /// request. Bad values are caught at load, like every other gate.
+    #[test]
+    fn bad_metric_gates_are_rejected_at_parse_time() {
+        for (bad, needle) in [
+            (
+                "cmd = \"wc\"\ngate = { pct = 1.0 }",
+                "only a `file` metric can gate",
+            ),
+            (
+                "file = \"a\"\ngate = { pct = -1.0 }",
+                "metric.size_bytes.gate.pct",
+            ),
+            (
+                "file = \"a\"\ngate = { pct = nan }",
+                "metric.size_bytes.gate.pct",
+            ),
+            ("file = \"a\"\ngate = { pc = 1.0 }", "pc"),
+            ("file = \"a\"\ngate = { min_delta = -1 }", "integer `-1`"),
+        ] {
+            let toml = format!("[bench.a]\ncmd = \"x\"\n[bench.a.metric.size_bytes]\n{bad}");
+            let msg = format!("{:#}", Config::parse(&toml).expect_err(bad));
+            assert!(msg.contains(needle), "{bad}: {msg}");
+        }
+        let unused = "[subject.spare]\ncmd = \"y\"\n[subject.spare.metric.size_bytes]\nfile = \"a\"\ngate = { pct = -2.0 }\n[bench.a]\ncmd = \"x\"";
+        let msg = format!("{:#}", Config::parse(unused).unwrap_err());
+        assert!(
+            msg.contains("subject.spare.metric.size_bytes.gate.pct"),
+            "{msg}"
+        );
     }
 
     #[test]

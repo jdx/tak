@@ -144,7 +144,7 @@ tak compare origin/main --gate-min-delta 20000
 
 How much an instruction count may rise before `tak compare` or `tak detect` fails.
 
-A percentage of the base measurement. Only instruction counts are gated. Wall clock is reported and never gated: on the same hardware it moves 4-20% run to run, so a threshold tight enough to catch a real regression would fire constantly, and one loose enough to stay quiet would catch nothing.
+A percentage of the base measurement. Instruction counts are gated, and so is a `file` metric whose table opts in with its own `gate`. Wall clock is reported and never gated: on the same hardware it moves 4-20% run to run, so a threshold tight enough to catch a real regression would fire constantly, and one loose enough to stay quiet would catch nothing.
 
 The default of 1% is about fifty times the ~0.02% instruction counting reproduces to, leaving room for the small differences a compiler or dependency bump can produce without turning the gate into noise.
 

@@ -47,6 +47,7 @@ vars = { v = "x" }
 allocations = false
 count_until = "exit"
 metric.binary_bytes.file = "target/release/x"
+metric.binary_bytes.gate = { pct = 1.0, min_delta = 4096, enabled = true }
 
 [group.fixture]
 setup = ["true"]
@@ -174,8 +175,69 @@ fn the_schema_and_the_parser_agree_on_every_key() {
     metric.extend(keys(&table(&t["subject"]["shared"]["metric"]["bundle_kb"])));
     assert_eq!(metric, props(&s, "/definitions/metric"), "[*.metric.NAME]");
     assert_eq!(
+        keys(&table(&t["defaults"]["metric"]["binary_bytes"]["gate"])),
+        props(&s, "/definitions/metricGate"),
+        "metric.NAME.gate = {{ ... }}"
+    );
+    assert_eq!(
         keys(&table(&t["bench"]["single"]["gate"])),
         props(&s, "/definitions/gate"),
         "gate = {{ ... }}"
     );
+}
+
+/// A metric reads exactly one source, and only a `file` metric may gate, as
+/// `Config::parse` insists. There is no validator here, so this checks the
+/// shape of the schema's `oneOf` directly: the `file` branch forbids `cmd`,
+/// and the `cmd` branch forbids both `file` and `gate`. Forbidding only `gate`
+/// there would let `{ file, cmd }` match the `cmd` branch alone.
+#[test]
+fn a_metric_schema_branch_forbids_the_other_source() {
+    let s = schema();
+    let branches = s
+        .pointer("/definitions/metric/oneOf")
+        .and_then(|v| v.as_array())
+        .expect("metric has a oneOf");
+    let required = |b: &serde_json::Value, ptr: &str| -> BTreeSet<String> {
+        b.pointer(ptr)
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
+            .unwrap_or_default()
+    };
+    // What a branch forbids: `not.required`, or every `not.anyOf[].required`.
+    let forbidden = |b: &serde_json::Value| -> BTreeSet<String> {
+        let mut out = required(b, "/not/required");
+        for alt in b
+            .pointer("/not/anyOf")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
+            out.extend(required(alt, "/required"));
+        }
+        out
+    };
+    let shape: BTreeSet<(BTreeSet<String>, BTreeSet<String>)> = branches
+        .iter()
+        .map(|b| (required(b, "/required"), forbidden(b)))
+        .collect();
+    let set = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<BTreeSet<_>>();
+    assert_eq!(
+        shape,
+        BTreeSet::from([
+            (set(&["file"]), set(&["cmd"])),
+            (set(&["cmd"]), set(&["file", "gate"])),
+        ])
+    );
+    // And the parser refuses the same three shapes.
+    for bad in [
+        "[bench.a]\ncmd = \"true\"\nmetric.m = { file = \"f\", cmd = \"true\" }\n",
+        "[bench.a]\ncmd = \"true\"\nmetric.m = { file = \"f\", cmd = \"true\", gate = { pct = 1.0 } }\n",
+        "[bench.a]\ncmd = \"true\"\nmetric.m = { cmd = \"true\", gate = { pct = 1.0 } }\n",
+    ] {
+        assert!(
+            tak_cli::config::Config::parse(bad).is_err(),
+            "tak accepted what the schema refuses:\n{bad}"
+        );
+    }
 }

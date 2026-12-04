@@ -644,3 +644,103 @@ fn a_base_whose_tree_is_missing_fails() {
     );
     assert!(err.contains("must be in this clone"), "{err}");
 }
+
+/// A record of `startup` with a flat instruction count and `binary_bytes` at
+/// `bytes`.
+fn sized(bytes: f64) -> String {
+    Record {
+        v: tak_cli::record::SCHEMA_VERSION,
+        bench: "startup".into(),
+        tool: "self".into(),
+        version: None,
+        runner: "test-runner".into(),
+        ts: "2026-01-01T00:00:00Z".into(),
+        metrics: BTreeMap::from([
+            ("instructions".to_string(), 450_000.0),
+            ("wall_min_ms".to_string(), 1.0),
+            ("binary_bytes".to_string(), bytes),
+        ]),
+    }
+    .to_line()
+    .unwrap()
+}
+
+/// A binary that grew 5% while its instruction count stayed put, with
+/// `base_toml` committed on the base.
+fn grown(base_toml: &str) -> (tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    git(p, &["init", "--quiet", "-b", "main"]);
+    std::fs::write(p.join("tak.toml"), base_toml).unwrap();
+    git(p, &["add", "--all"]);
+    git(p, &["commit", "--quiet", "-m", "base"]);
+    let base = git(p, &["rev-parse", "HEAD"]);
+    git(
+        p,
+        &[
+            "notes",
+            "--ref",
+            "tak",
+            "add",
+            "-m",
+            &sized(4_000_000.0),
+            &base,
+        ],
+    );
+    git(p, &["commit", "--quiet", "--allow-empty", "-m", "head"]);
+    git(
+        p,
+        &[
+            "notes",
+            "--ref",
+            "tak",
+            "add",
+            "-m",
+            &sized(4_200_000.0),
+            "HEAD",
+        ],
+    );
+    (dir, base)
+}
+
+/// The base's `tak.toml` decides a metric's gate as it decides an instruction
+/// gate, and the failure reads like any other gated regression, so a script
+/// grepping the verdict needs no new pattern.
+#[test]
+fn a_file_metric_with_a_gate_fails_the_comparison() {
+    let toml = "[bench.startup]\ncmd = \"x\"\n[bench.startup.metric.binary_bytes]\nfile = \"x\"\n";
+    let (dir, base) = grown(toml);
+    let out = compare(dir.path(), &base, &[]);
+    assert!(
+        out.status.success(),
+        "no gate, no failure: {}",
+        stdout(&out)
+    );
+    assert!(!stdout(&out).contains("| gate |"), "{}", stdout(&out));
+
+    let (dir, base) = grown(&format!("{toml}gate = {{ pct = 1.0, min_delta = 4096 }}\n"));
+    let out = compare(dir.path(), &base, &[]);
+    let report = stdout(&out);
+    assert!(!out.status.success(), "{report}");
+    assert!(
+        report.contains("**1 benchmark(s) above their gate:** `startup` `binary_bytes` +5.00%"),
+        "{report}"
+    );
+    assert!(
+        stderr(&out).contains("1 benchmark(s) regressed beyond their gate"),
+        "{}",
+        stderr(&out)
+    );
+    // `--accept` covers the benchmark's metrics as well as its count.
+    let out = compare(dir.path(), &base, &["--accept", "startup"]);
+    assert!(out.status.success(), "{}", stdout(&out));
+
+    let (dir, base) = grown(&format!("{toml}gate = {{ enabled = false }}\n"));
+    let out = compare(dir.path(), &base, &[]);
+    assert!(out.status.success(), "{}", stdout(&out));
+    assert!(
+        stdout(&out).contains("report-only benchmark(s) above their gate"),
+        "{}",
+        stdout(&out)
+    );
+}

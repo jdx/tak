@@ -356,8 +356,8 @@
           {
             "name": "gate",
             "usage": "--gate",
-            "help": "With --baseline, fail when an instruction count rose beyond its gate — the one `tak compare` would apply — or when a gated benchmark could not be compared. `allow_empty` (`--allow-empty`) passes, with a warning, a run where nothing was compared at all.",
-            "help_first_line": "With --baseline, fail when an instruction count rose beyond its gate — the one `tak compare` would apply — or when a gated benchmark could not be compared. `allow_empty` (`--allow-empty`) passes, with a warning, a run where nothing was compared at all.",
+            "help": "With --baseline, fail when an instruction count, or a `file` metric whose table sets a `gate`, rose beyond its gate — the one `tak compare` would apply — or when a gated benchmark could not be compared. `allow_empty` (`--allow-empty`) passes, with a warning, a run where nothing was compared at all.",
+            "help_first_line": "With --baseline, fail when an instruction count, or a `file` metric whose table sets a `gate`, rose beyond its gate — the one `tak compare` would apply — or when a gated benchmark could not be compared. `allow_empty` (`--allow-empty`) passes, with a warning, a run where nothing was compared at all.",
             "short": [],
             "long": [
               "gate"
@@ -1229,7 +1229,7 @@
         "hide": false,
         "args_override_self": true,
         "help": "Compare this commit's measurements against another's.",
-        "help_long": "Compare this commit's measurements against another's.\n\nFails when an instruction count has risen by more than `gate_pct` and `gate_min_delta`, or by more than a benchmark's own `gate`, or when no series was measured on both sides, unless `allow_empty` (`--allow-empty`) is on, which passes that case with a warning. The gate comes from BASE's tak.toml, not the working tree's, so a change cannot loosen its own; flags and environment variables still override it. Wall clock is reported and never gated. A regression in a benchmark named by `--accept` is reported as accepted and does not fail. So is one named by a `Tak-Accept:` trailer on a commit in BASE..REV, but only when the `accept_trailers` setting is on.",
+        "help_long": "Compare this commit's measurements against another's.\n\nFails when an instruction count has risen by more than `gate_pct` and `gate_min_delta`, or by more than a benchmark's own `gate`, or when a `file` metric whose table sets a `gate` has risen beyond it, or when no series was measured on both sides, unless `allow_empty` (`--allow-empty`) is on, which passes that case with a warning. The gate comes from BASE's tak.toml, not the working tree's, so a change cannot loosen its own; flags and environment variables still override it. Wall clock is reported and never gated. A regression in a benchmark named by `--accept` is reported as accepted and does not fail. So is one named by a `Tak-Accept:` trailer on a commit in BASE..REV, but only when the `accept_trailers` setting is on.",
         "name": "compare",
         "aliases": [],
         "hidden_aliases": [],
@@ -2003,7 +2003,7 @@
           ]
         },
         "help": "How much an instruction count may rise before `tak compare` or `tak detect` fails.",
-        "long_help": "How much an instruction count may rise before `tak compare` or `tak detect` fails.\n\nA percentage of the base measurement. Only instruction counts are gated. Wall clock is reported and never gated: on the same hardware it moves 4-20% run to run, so a threshold tight enough to catch a real regression would fire constantly, and one loose enough to stay quiet would catch nothing.\n\nThe default of 1% is about fifty times the ~0.02% instruction counting reproduces to, leaving room for the small differences a compiler or dependency bump can produce without turning the gate into noise.\n\nRaise it to report without effectively failing. Setting it to zero fails on any increase at all, which sounds appealing and is not: one extra instruction on a startup path is not worth blocking a pull request over.\n\nThis is the gate for every series without its own. A benchmark or subject can set one with `gate = { pct = N }` in `tak.toml`, and that wins over this setting from any source, `--gate-pct` included: the flag moves the default, not the benchmarks a project has singled out.",
+        "long_help": "How much an instruction count may rise before `tak compare` or `tak detect` fails.\n\nA percentage of the base measurement. Instruction counts are gated, and so is a `file` metric whose table opts in with its own `gate`. Wall clock is reported and never gated: on the same hardware it moves 4-20% run to run, so a threshold tight enough to catch a real regression would fire constantly, and one loose enough to stay quiet would catch nothing.\n\nThe default of 1% is about fifty times the ~0.02% instruction counting reproduces to, leaving room for the small differences a compiler or dependency bump can produce without turning the gate into noise.\n\nRaise it to report without effectively failing. Setting it to zero fails on any increase at all, which sounds appealing and is not: one extra instruction on a startup path is not worth blocking a pull request over.\n\nThis is the gate for every series without its own. A benchmark or subject can set one with `gate = { pct = N }` in `tak.toml`, and that wins over this setting from any source, `--gate-pct` included: the flag moves the default, not the benchmarks a project has singled out.",
         "help_heading": null,
         "choices": [],
         "merge": "replace",
