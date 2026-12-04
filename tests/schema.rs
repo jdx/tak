@@ -47,6 +47,7 @@ vars = { v = "x" }
 allocations = false
 count_until = "exit"
 metric.binary_bytes.file = "target/release/x"
+metric.binary_bytes.gate = { pct = 1.0, min_delta = 4096, enabled = true }
 
 [group.fixture]
 setup = ["true"]
@@ -173,6 +174,11 @@ fn the_schema_and_the_parser_agree_on_every_key() {
     let mut metric = keys(&table(&t["defaults"]["metric"]["binary_bytes"]));
     metric.extend(keys(&table(&t["subject"]["shared"]["metric"]["bundle_kb"])));
     assert_eq!(metric, props(&s, "/definitions/metric"), "[*.metric.NAME]");
+    assert_eq!(
+        keys(&table(&t["defaults"]["metric"]["binary_bytes"]["gate"])),
+        props(&s, "/definitions/metricGate"),
+        "metric.NAME.gate = {{ ... }}"
+    );
     assert_eq!(
         keys(&table(&t["bench"]["single"]["gate"])),
         props(&s, "/definitions/gate"),

@@ -420,9 +420,10 @@ benchmark adds them to the end of each subject's summary line. With GNU `ls` cop
   reader doesn't have to guess. tak doesn't enforce the suffix.
 - **Lower is taken as better.** Several records of one series on a commit reduce to their
   minimum, as for every metric. Record a size or a count, not a score where higher is better.
-- **Custom metrics never gate.** `tak compare` reports them in a table of their own, after the
-  main one, and only when there are some. A file's size is deterministic for a given build,
-  but a command's output is not known to be.
+- **A metric gates only when its table says so.** `tak compare` reports metrics in a table of
+  their own, after the main one, and only when there are some. Without a `gate`, a metric is
+  reported and never fails the comparison. A `file` metric can set one; see
+  [gating a metric](#gating-a-metric).
 
 `metric` tables [layer](#sharing-settings-between-benchmarks) by name, like `env`: each layer
 can add metrics, and a more specific layer's table replaces a same-named one entirely. `file`
@@ -448,6 +449,47 @@ file = "bin/{{ subject }}"
 
 <sub>Metrics declared in tak.toml are reported, never gated. As for every metric, lower is taken as better.</sub>
 ```
+
+### Gating a metric
+
+A `file` metric can have a gate, so `tak compare` fails when a binary or bundle grows the way
+it fails when an instruction count rises:
+
+```toml
+[defaults.metric.binary_bytes]
+file = "target/release/mycli"
+gate = { pct = 1.0, min_delta = 4096 }
+```
+
+- **The same keys as a benchmark's gate.** `pct`, `min_delta` and `enabled`, with the same
+  checks when the file loads. A rise has to exceed both `pct` percent and `min_delta`.
+- **`min_delta` is in the metric's unit**, bytes for a file, and defaults to 0. `[gate]`'s
+  `min_delta` counts instructions, so it never applies to a metric. An unset `pct` comes from
+  `[gate]`, as it does for a benchmark.
+- **It travels with the metric table.** A gate in `[defaults]` reaches every benchmark and
+  subject that table reaches. A more specific layer that redeclares the metric replaces its
+  table whole, gate included, so a subject can drop the gate by redeclaring the metric without
+  one. A benchmark's or subject's own instruction `gate` doesn't apply to its metrics.
+- **Only a `file` metric.** A file's size is the same however often it is read; a command's
+  output is not known to be. `gate` on a `cmd` metric is an error.
+- **Read from the base**, like every other gate; see
+  [where gates are read from](#where-gates-are-read-from).
+
+A gated metric adds a `gate` column to the metrics table. A regression is listed in the verdict
+with the metric's name after the benchmark's and counts toward its total, so a benchmark whose
+count and size both rose is counted twice:
+
+```text
+**1 benchmark(s) above their gate:** `startup` `binary_bytes` +5.00% (gate 1%, floor 4,096)
+
+| benchmark | metric | value | Δ | gate |
+|---|---|---:|---:|---|
+| startup | binary_bytes | 4,000,000 → 4,200,000 | +5.00% ⚠️ | 1%, floor 4,096 |
+```
+
+`--accept BENCH` and `Tak-Accept:` trailers cover a benchmark's metrics as well as its count.
+`tak run --baseline --gate` holds metrics to their gates too. `tak detect` gates instruction
+counts only.
 
 ## Comparing several programs
 
@@ -809,8 +851,9 @@ tak compare origin/main --gate-pct 2
 TAK_GATE_PCT=2 tak compare origin/main
 ```
 
-Only instruction counts are gated. Wall-clock changes and
-[custom metrics](#recording-other-metrics) are displayed but never fail the comparison. Use
+Only instruction counts are gated, plus any [custom metric](#recording-other-metrics) whose
+table sets a [gate of its own](#gating-a-metric). Wall-clock changes and other metrics are
+displayed but never fail the comparison. Use
 `tak compare --no-gate` when a report must not fail on the comparison; errors, such as an
 invalid `tak.toml`, still fail it. To let
 one benchmark regress on purpose while the others still gate, pass `--accept BENCH`; see
@@ -930,7 +973,8 @@ If every row uses `[gate]`, the report looks the same as it did before per-bench
 
 Gates are not recorded. They're policy rather than measurement, so `tak compare BASE` reads
 them from the `tak.toml` in BASE's tree, not from the working tree. That covers `[gate]`
-(`pct`, `min_delta`, `accept_trailers` and `allow_empty`) and every `gate` table. In CI the working tree is
+(`pct`, `min_delta`, `accept_trailers` and `allow_empty`) and every `gate` table, a metric's
+included. In CI the working tree is
 the pull request, and a pull request that could edit its own gate could waive it. Flags and
 environment variables still override the base's file. `[report] credit` still comes from the
 working tree.

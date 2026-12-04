@@ -244,7 +244,8 @@ enum Cmd {
     /// Compare this commit's measurements against another's.
     ///
     /// Fails when an instruction count has risen by more than `gate_pct` and
-    /// `gate_min_delta`, or by more than a benchmark's own `gate`, or when no
+    /// `gate_min_delta`, or by more than a benchmark's own `gate`, or when a
+    /// `file` metric whose table sets a `gate` has risen beyond it, or when no
     /// series was measured on both sides, unless `allow_empty` (`--allow-empty`)
     /// is on, which passes that case with a warning. The gate comes from BASE's
     /// tak.toml, not the working tree's, so a change cannot loosen its own;
@@ -1537,22 +1538,21 @@ fn gate_against(
             describe_gaps(&compared.gaps)
         );
     }
-    if !comparison
+    // A metric whose table sets a gate counts as much as an instruction
+    // count: a project that gates only a binary's size has something to gate.
+    let gated: Vec<compare::Gate> = comparison
         .changes
         .iter()
-        .any(|c| c.metric == compare::GATED_METRIC)
-    {
+        .filter_map(|c| gates.of(c))
+        .collect();
+    if gated.is_empty() {
         bail!(
-            "nothing to gate: no instruction count was measured both in this run and in \
-             baseline `{}`",
+            "nothing to gate: no instruction count or gated metric was measured both in this \
+             run and in baseline `{}`",
             against.name
         );
     }
-    if !comparison
-        .changes
-        .iter()
-        .any(|c| c.metric == compare::GATED_METRIC && enabled(&c.bench, &c.tool))
-    {
+    if !gated.iter().any(|g| g.enabled) {
         return nothing_gated("every benchmark compared by instruction count is report-only");
     }
     let regressions = comparison.regressions(gates);
