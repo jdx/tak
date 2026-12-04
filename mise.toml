@@ -7,7 +7,7 @@ jactionlint = "latest"
 mr-boxington = { version = "latest", minimum_release_age = "0s" }
 usage = { version = "latest", minimum_release_age = "0s" }
 # communique rewrites release bodies and Node builds the docs. Rust-only CI jobs
-# run mise-action with `install: false` and
+# run mise-action with `install_args: mr-boxington`, installing only mbx, and
 # dedicated jobs install only what they need. Rust comes from the runner in CI
 # and rustup locally.
 #

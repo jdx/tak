@@ -15,7 +15,7 @@ local linters = new Mapping<String, Step> {
         batch = true
         check = new CommandSpec {
             // `mise x` installs it on demand: the CI test job runs mise-action with
-            // `install: false`, so tools in mise.toml are not on PATH otherwise.
+            // `install_args: mr-boxington`, so other tools in mise.toml are not on PATH otherwise.
             command = "mise x jactionlint -- jactionlint {{ files }}"
             effect = "read"
         }

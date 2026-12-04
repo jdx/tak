@@ -15,7 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  MBX_DISABLE: "1"
   CARGO_TERM_COLOR: always
 
 # Actions are pinned to full commit SHAs. A mutable tag like @v2 or @stable can
@@ -23,7 +22,7 @@ env:
 # review.
 jobs:
   test:
-    runs-on: ${{ !inputs.trusted && 'ubuntu-latest' || 'namespace-profile-endev-linux-amd64;overrides.cache-tag=cache' }}
+    runs-on: ${{ !inputs.trusted && 'ubuntu-latest' || 'namespace-profile-endev-linux-amd64;overrides.cache-tag=tak-test' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,16 +31,25 @@ jobs:
 
       # The tasks live in mise.toml so that a laptop and this runner invoke the
       # same commands — the same reason tak.toml exists for benchmarks.
-      # This job only runs Rust tasks. The docs and release jobs install the
-      # Node/usage and communique tools they need separately.
+      # This job only runs Rust tasks, so it installs only mbx, the `cargo`
+      # wrapper in mise.toml. Installing it here, from mise.lock, puts it on
+      # PATH for the mr-boxington action, so the action and the wrapper use one
+      # mbx. The docs and release jobs install the Node/usage and communique
+      # tools they need separately.
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           min_version: 2026.12.0
-          install: false
+          install_args: mr-boxington
           cache: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Mount the local mbx store on the Namespace cache volume
+        if: inputs.trusted
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
-          save-if: ${{ inputs.trusted && github.ref == 'refs/heads/main' }}
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/mbx' || '~/.cache/mbx' }}
+      - uses: jdx/mr-boxington-action@135272c4f3b4a44642b52dab5df66a49403b8dd9 # v1.8.0
+        with:
+          backend: ${{ inputs.trusted && 'local' || 'github' }}
+          cache-generation: test-v1
 
       # The whole premise of this project is that instruction counts are stable
       # enough to gate on. That path is a subprocess call, so it can only be
@@ -64,7 +72,7 @@ jobs:
       - run: mise run test
 
   docs:
-    runs-on: ${{ !inputs.trusted && 'ubuntu-latest' || 'namespace-profile-endev-linux-amd64;overrides.cache-tag=cache' }}
+    runs-on: ${{ !inputs.trusted && 'ubuntu-latest' || 'namespace-profile-endev-linux-amd64;overrides.cache-tag=tak-docs' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,28 +81,40 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           min_version: 2026.12.0
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Mount the local mbx store on the Namespace cache volume
+        if: inputs.trusted
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
-          save-if: ${{ inputs.trusted && github.ref == 'refs/heads/main' }}
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/mbx' || '~/.cache/mbx' }}
+      - uses: jdx/mr-boxington-action@135272c4f3b4a44642b52dab5df66a49403b8dd9 # v1.8.0
+        with:
+          backend: ${{ inputs.trusted && 'local' || 'github' }}
+          cache-generation: docs-v1
       - run: mise run docs:check
 
   # macOS has no usable cachegrind, so counters are expected to be absent here.
   # This job asserts the degradation path rather than the measurement path.
   test-macos:
-    runs-on: ${{ !inputs.trusted && 'macos-latest' || 'namespace-profile-endev-macos-arm64;overrides.cache-tag=cache' }}
+    runs-on: ${{ !inputs.trusted && 'macos-latest' || 'namespace-profile-endev-macos-arm64;overrides.cache-tag=tak-test-macos' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Only mbx, for the same reason as the test job.
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           min_version: 2026.12.0
-          install: false
+          install_args: mr-boxington
           cache: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Mount the local mbx store on the Namespace cache volume
+        if: inputs.trusted
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
-          save-if: ${{ inputs.trusted && github.ref == 'refs/heads/main' }}
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/mbx' || '~/.cache/mbx' }}
+      - uses: jdx/mr-boxington-action@135272c4f3b4a44642b52dab5df66a49403b8dd9 # v1.8.0
+        with:
+          backend: ${{ inputs.trusted && 'local' || 'github' }}
       # mise installs the task's tools lazily here, and without a token it hits
       # the 60/hr per-IP GitHub API limit that macOS runners share, failing the
       # job before cargo starts.
