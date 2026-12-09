@@ -73,104 +73,103 @@ url = "https://github.com/jdx/hk/releases/download/v2.16.0/hk-x86_64-pc-windows-
 signer = "sigstore-oidc:https://github.com/jdx/hk/.github/workflows/release.yml"
 
 [[tools.jactionlint]]
-version = "2.7.0"
+version = "2.7.1"
 backend = "packslip:github.com/jdx/jactionlint"
 specifiers = ["latest"]
 
 [tools.jactionlint."platforms.linux-arm64"]
-checksum = "sha256:a615936cb17f36a9a6472d3a402a0752403b49c5cf18c1820cdbc74012759fa4"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.0/jactionlint_2.7.0_linux_arm64.tar.gz"
+checksum = "sha256:a299fff0ccb1aafe4b34ad28912ba0325a45f712ead9cff7ed1a833f3ba78f74"
+url = "https://github.com/jdx/jactionlint/releases/download/v2.7.1/jactionlint_2.7.1_linux_arm64.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/jactionlint/.github/workflows/release.yaml"
 
 [tools.jactionlint."platforms.linux-arm64-musl"]
-checksum = "sha256:a615936cb17f36a9a6472d3a402a0752403b49c5cf18c1820cdbc74012759fa4"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.0/jactionlint_2.7.0_linux_arm64.tar.gz"
+checksum = "sha256:a299fff0ccb1aafe4b34ad28912ba0325a45f712ead9cff7ed1a833f3ba78f74"
+url = "https://github.com/jdx/jactionlint/releases/download/v2.7.1/jactionlint_2.7.1_linux_arm64.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/jactionlint/.github/workflows/release.yaml"
 
 [tools.jactionlint."platforms.linux-x64"]
-checksum = "sha256:a86405db17b2dd04c0b431d07da7c4cc3ff49f13f5b3c0f72d732d72af4bee7a"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.0/jactionlint_2.7.0_linux_amd64.tar.gz"
+checksum = "sha256:4aea8bb6a67b0a08820d6990a9abcede410ceff0b357d51ae6c854840a53fdbb"
+url = "https://github.com/jdx/jactionlint/releases/download/v2.7.1/jactionlint_2.7.1_linux_amd64.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/jactionlint/.github/workflows/release.yaml"
 
 [tools.jactionlint."platforms.linux-x64-musl"]
-checksum = "sha256:a86405db17b2dd04c0b431d07da7c4cc3ff49f13f5b3c0f72d732d72af4bee7a"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.0/jactionlint_2.7.0_linux_amd64.tar.gz"
+checksum = "sha256:4aea8bb6a67b0a08820d6990a9abcede410ceff0b357d51ae6c854840a53fdbb"
+url = "https://github.com/jdx/jactionlint/releases/download/v2.7.1/jactionlint_2.7.1_linux_amd64.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/jactionlint/.github/workflows/release.yaml"
 
 [tools.jactionlint."platforms.macos-arm64"]
-checksum = "sha256:2d5b5cad53212b5d6eee235596715c24d25acbcdbe73e347fe49785395458814"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.0/jactionlint_2.7.0_darwin_arm64.tar.gz"
+checksum = "sha256:963e891df3b04f4144ce1add18fcb3e7d54d2b56c9d8f2f4546eaadd29960bd7"
+url = "https://github.com/jdx/jactionlint/releases/download/v2.7.1/jactionlint_2.7.1_darwin_arm64.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/jactionlint/.github/workflows/release.yaml"
 
 [tools.jactionlint."platforms.windows-x64"]
-checksum = "sha256:61909e844575bf04f0418df0d1e1aa2674bff760597f85fa64eccbcee5cfdc86"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.0/jactionlint_2.7.0_windows_amd64.zip"
+checksum = "sha256:acf967bc9d07d2094ceb5b7a66f437cc5621dd9d58e3f3b63834e682ef72c21d"
+url = "https://github.com/jdx/jactionlint/releases/download/v2.7.1/jactionlint_2.7.1_windows_amd64.zip"
 signer = "sigstore-oidc:https://github.com/jdx/jactionlint/.github/workflows/release.yaml"
 
 [[tools.mr-boxington]]
-version = "2.0.0"
+version = "2.0.1"
 backend = "packslip:github.com/jdx/mr-boxington"
 specifiers = ["latest"]
 
 [tools.mr-boxington."platforms.linux-arm64"]
-checksum = "sha256:60eeabb9855a7485646d6577e46c2e028fdfd41214e8590e01b9919452e2a9f0"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.0/mbx-aarch64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:faec27e9d539c047f0d6ac3e659acb73d156b9be3b42171201b3c5d752887bd7"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-aarch64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 
 [tools.mr-boxington."platforms.linux-arm64-musl"]
-checksum = "sha256:d197fb10aaa51316b58be3f0f28f82c85fac68d9ccce50a53a6320d8a0c923da"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.0/mbx-aarch64-unknown-linux-musl.tar.gz"
+checksum = "sha256:37cfb4310d8b9d7cd72e013c8ac6489e2983818f30e9b35ac8158723d833b2b7"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-aarch64-unknown-linux-musl.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 
 [tools.mr-boxington."platforms.linux-x64"]
-checksum = "sha256:7253e9368702e348faa487b6b6a31ba5d523841b068c8e51c55f36e1107e5408"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.0/mbx-x86_64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:60e618def0d8d9ebabf91dfadc344d165f23d23365e22488a3cf39a92bd62a7b"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-x86_64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 
 [tools.mr-boxington."platforms.linux-x64-musl"]
-checksum = "sha256:4445aa0a35cb9e2eae79a7b825fc848838dba7fe23732699e6757087e1f99771"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.0/mbx-x86_64-unknown-linux-musl.tar.gz"
+checksum = "sha256:e05794a84b9c8d7a246733ff3af49e51217a6b2f7ef50eb5685620d416e65047"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-x86_64-unknown-linux-musl.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 
 [tools.mr-boxington."platforms.macos-arm64"]
-checksum = "sha256:8076e599eff5e4aa4242267c1316b32bb3f60c86256955eade858d2afd97c639"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.0/mbx-aarch64-apple-darwin.tar.gz"
+checksum = "sha256:eb1843d66f58c9879a815c70006ba3a84dfe7996fab10ef2e2fdf4f134e35e92"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-aarch64-apple-darwin.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 
 [tools.mr-boxington."platforms.windows-x64"]
-checksum = "sha256:69c0285239d93fd4e1f82a4add972ad066511362aa8f3090922b8efbca59ff4d"
-url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.0/mbx-x86_64-pc-windows-msvc.zip"
+checksum = "sha256:211edbc30120a4b392a663eebc22842ba2dd2511e773e0e95d1aa0ce3d7345df"
+url = "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-x86_64-pc-windows-msvc.zip"
 signer = "sigstore-oidc:https://github.com/jdx/mr-boxington/.github/workflows/release.yml"
 
 [[tools.node]]
-version = "24.23.0"
+version = "24.24.0"
 backend = "core:node"
 specifiers = ["24"]
 
 [tools.node."platforms.linux-arm64"]
-checksum = "sha256:bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd"
-url = "https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-arm64.tar.gz"
+checksum = "sha256:b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8"
+url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.gz"
 
 [tools.node."platforms.linux-arm64-musl"]
-checksum = "sha256:e2e982c569bf36632c4ea1588512683479820e85e5bb15918ee1817f269f50e5"
-url = "https://unofficial-builds.nodejs.org/download/release/v24.23.0/node-v24.23.0-linux-arm64-musl.tar.gz"
+checksum = "sha256:95cdad33dd2b3747250d46ff0e043c08be465099690a7d5ce82d077662931049"
+url = "https://unofficial-builds.nodejs.org/download/release/v24.24.0/node-v24.24.0-linux-arm64-musl.tar.gz"
 
 [tools.node."platforms.linux-x64"]
-checksum = "sha256:87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
-url = "https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.gz"
+checksum = "sha256:dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
+url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz"
 
 [tools.node."platforms.linux-x64-musl"]
-checksum = "sha256:5b45260afda3f73fa69f312ad0dc832884b8ee19b4c2197a84f495db785ad71e"
-url = "https://nodejs.org/dist/v24.23.0/node-v24.23.0.tar.gz"
-install = "source"
+checksum = "sha256:88493a09f6c2e5c1d9606b96a8920c09645cef911c90c3a09ef37c9613d3d3f0"
+url = "https://unofficial-builds.nodejs.org/download/release/v24.24.0/node-v24.24.0-linux-x64-musl.tar.gz"
 
 [tools.node."platforms.macos-arm64"]
-checksum = "sha256:fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6"
-url = "https://nodejs.org/dist/v24.23.0/node-v24.23.0-darwin-arm64.tar.gz"
+checksum = "sha256:a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14"
+url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.gz"
 
 [tools.node."platforms.windows-x64"]
-checksum = "sha256:7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772"
-url = "https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-x64.zip"
+checksum = "sha256:97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
+url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip"
 
 [[tools.usage]]
 version = "7.6.0"
