@@ -17,7 +17,7 @@
 # Measuring a *host-built* binary works too, as long as the container's glibc is
 # at least as new as the one it was linked against.
 
-FROM rust:1-slim-trixie@sha256:17d1ba895198f9934c6314ec5346a0d5115372f3243390c3d731e242f35c2f27 AS build
+FROM rust:1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS build
 WORKDIR /src
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
