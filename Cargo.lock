@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "tak-cli"
-version = "0.0.19"
+version = "0.0.20"
 dependencies = [
  "anyhow",
  "asset-picker",
