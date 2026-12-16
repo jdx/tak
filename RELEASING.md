@@ -13,7 +13,7 @@ never appears half-finished.
 Nobody merges the release PR by hand. `auto-merge-release.yml` runs daily at 10:00 UTC and
 merges it only if **both** hold:
 
-- the most recent `v*` tag is at least **6.5 days** old, and
+- the most recent `v*` or `asset-picker-v*` tag is at least **6.5 days** old, and
 - at least one `fix:` or `feat:` commit has landed since it
 
 Docs, CI and chore commits therefore accumulate without producing a release. To release
