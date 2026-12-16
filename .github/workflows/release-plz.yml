@@ -51,7 +51,7 @@ jobs:
 
       - name: Run release-plz
         id: release-plz
-        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
         with:
           command: release
         env:
@@ -106,7 +106,7 @@ jobs:
       # re-resolve. The whole point of locking communique is that this job stops
       # depending on what `latest` means today; without this it could drift back
       # without anyone noticing.
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           min_version: 2026.12.0
           cache: false
@@ -187,7 +187,7 @@ jobs:
           persist-credentials: false
 
       - name: Run release-plz
-        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
         with:
           command: release-pr
         env:
