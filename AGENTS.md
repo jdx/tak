@@ -164,7 +164,7 @@ imperative mood remains a review rule.
 Automated end to end; see [RELEASING.md](RELEASING.md). The parts that catch people out:
 
 - Nobody merges the release PR by hand. `auto-merge-release.yml` does it daily, but only when
-  the last tag is ≥7 days old *and* a `fix:`/`feat:` has landed since.
+  the last tag is ≥6.5 days old *and* a `fix:`/`feat:` has landed since.
 - Renaming `.github/workflows/release-plz.yml` breaks crates.io publishing until the trusted
   publisher is updated, because the OIDC claim names the workflow file.
 - `tak-cli` takes the bare `vX.Y.Z` tag; other workspace crates get package-prefixed ones.
