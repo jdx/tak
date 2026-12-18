@@ -10,19 +10,10 @@ local linters = new Mapping<String, Step> {
         fix = "cargo clippy --all-targets --fix --allow-dirty --allow-staged -- -D warnings"
     }
     // lints GitHub Actions workflows (jdx/arbitre)
-    ["arbitre"] {
-        glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml", ".github/actions/**/action.yml", ".github/actions/**/action.yaml", ".github/dependabot.yml", ".github/dependabot.yaml")
-        batch = true
-        check = new CommandSpec {
-            // `mise x` installs it on demand: the CI test job runs mise-action with
-            // `install_args: mr-boxington`, so other tools in mise.toml are not on PATH otherwise.
-            command = "mise x arbitre -- arbitre {{ files }}"
-            effect = "read"
-        }
-        fix = new CommandSpec {
-            command = "mise x arbitre -- arbitre --fix {{ files }}"
-            effect = "write"
-        }
+    ["arbitre"] = (Builtins.arbitre) {
+        // `mise x` installs it on demand: the CI test job runs mise-action with
+        // `install_args: mr-boxington`, so other tools in mise.toml are not on PATH otherwise.
+        prefix = List("mise", "x", "arbitre", "--")
     }
 }
 
