@@ -64,10 +64,10 @@ jobs:
       # clippy -D warnings), so it replaces that task here rather than
       # running both. `mise run lint` stays for local use.
       # Online checks (known-vulnerable actions, impostor commits, stale refs) run
-      # in CI only; locally: JACTIONLINT_ONLINE=1 hk check --all
+      # in CI only; locally: ARBITRE_ONLINE=1 hk check --all
       - run: mise x hk -- hk check --all
         env:
-          JACTIONLINT_ONLINE: 1
+          ARBITRE_ONLINE: 1
           GITHUB_TOKEN: ${{ github.token }}
       - run: mise run test
 
