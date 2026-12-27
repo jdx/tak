@@ -29,7 +29,7 @@ COPY crates ./crates
 COPY src ./src
 RUN cargo build --release --bin tak
 
-FROM debian:trixie-slim@sha256:020c0d20b9880058cbe785a9db107156c3c75c2ac944a6aa7ab59f2add76a7bd
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       valgrind curl tar gzip xz-utils unzip git ca-certificates \
