@@ -6,6 +6,8 @@ hk = { version = "latest", minimum_release_age = "0s" }
 arbitre = { version = "latest", minimum_release_age = "0s" }
 mr-boxington = { version = "latest", minimum_release_age = "0s" }
 usage = { version = "latest", minimum_release_age = "0s" }
+# Updates .github/workflows/actions.lock along with the actions.
+gh-actions-lock = "latest"
 # communique rewrites release bodies and Node builds the docs. Rust-only CI jobs
 # run mise-action with `install_args: mr-boxington`, installing only mbx, and
 # dedicated jobs install only what they need. Rust comes from the runner in CI
@@ -16,6 +18,52 @@ usage = { version = "latest", minimum_release_age = "0s" }
 # untagged draft because of it. Bump with `mise lock`, deliberately.
 communique = { version = "latest", minimum_release_age = "0s" }
 node = "24"
+
+# Update pull requests, opened by .github/workflows/dependency-updates.yml.
+[upgrade_prs]
+minimum_release_age = "7d"
+
+[upgrade_prs.groups.tools]
+tools = ["*"]
+exclude_tools = ["communique"]
+automerge = true
+
+# New Node.js majors get a pull request of their own.
+[upgrade_prs.groups.node-major]
+tools = ["node"]
+bump = true
+automerge = true
+
+# Waits for review: see the comment on communique in [tools].
+[upgrade_prs.groups.communique]
+tools = ["communique"]
+
+[upgrade_prs.groups.cargo]
+cargo = ["*"]
+bump = true
+breaking = "separate"
+automerge = true
+
+[upgrade_prs.groups.docs]
+dir = "docs"
+npm = ["*"]
+bump = true
+breaking = "separate"
+automerge = true
+
+# Refreshes the digests. Moving to another tag stays a manual change.
+[upgrade_prs.groups.docker]
+docker = ["*"]
+# The perf workflows also print this image's digest and revision, which have to
+# change with it, so it is updated by hand.
+exclude_packages = ["ghcr.io/jdx/perf-runner"]
+automerge = true
+
+[upgrade_prs.groups.github-actions]
+github-actions = ["*"]
+bump = true
+breaking = "separate"
+automerge = true
 
 [wrappers.cargo]
 command = "mbx"

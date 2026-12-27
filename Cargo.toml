@@ -27,7 +27,6 @@ exclude = [
     "communique.toml",
     "mise.toml",
     "release-plz.toml",
-    "renovate.json",
     "RELEASING.md",
     "tak.usage.kdl",
 ]
