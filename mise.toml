@@ -17,7 +17,7 @@ gh-actions-lock = "latest"
 # while rewriting the body, and v0.0.3, v0.0.4 and v0.0.5 each shipped as an
 # untagged draft because of it. Bump with `mise lock`, deliberately.
 communique = { version = "latest", minimum_release_age = "0s" }
-node = "24"
+node = "26"
 
 # Update pull requests, opened by .github/workflows/dependency-updates.yml.
 [upgrade_prs]
