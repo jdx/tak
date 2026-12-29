@@ -15,7 +15,7 @@
 //! and corporate proxies; reimplementing any of that is a trap. Local object
 //! access can move to `gix` later without changing this boundary.
 
-use anyhow::{Context, Result, bail};
+use jdx_err::{Context, OptionExt, Result, bail};
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Command, Stdio};
 

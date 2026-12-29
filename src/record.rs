@@ -50,13 +50,13 @@ impl Record {
     ///
     /// Stability matters: `cat_sort_uniq` dedupes byte-identical lines, so an
     /// identical measurement written twice must collapse to one entry.
-    pub fn to_line(&self) -> anyhow::Result<String> {
+    pub fn to_line(&self) -> jdx_err::Result<String> {
         Ok(serde_json::to_string(self)?)
     }
 
     /// Parse one line. Returns `Ok(None)` for blank lines and for records from a
     /// future schema version, so that a newer writer cannot break an older reader.
-    pub fn from_line(line: &str) -> anyhow::Result<Option<Self>> {
+    pub fn from_line(line: &str) -> jdx_err::Result<Option<Self>> {
         let line = line.trim();
         if line.is_empty() {
             return Ok(None);
@@ -94,9 +94,9 @@ pub fn is_builtin_metric(name: &str) -> bool {
 /// a name enters, before anything is measured. Nothing legitimate needs a
 /// control character in a name. Report rendering escapes them as well, for
 /// notes that older tak versions wrote before this check existed.
-pub fn check_name(what: &str, name: &str) -> anyhow::Result<()> {
+pub fn check_name(what: &str, name: &str) -> jdx_err::Result<()> {
     if let Some(c) = name.chars().find(|c| c.is_control()) {
-        anyhow::bail!(
+        jdx_err::bail!(
             "{what} {name:?} contains the control character {c:?}. Names appear in reports \
              that are read line by line, so they may not contain control characters, \
              newlines included"

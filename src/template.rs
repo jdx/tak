@@ -18,7 +18,7 @@
 //! `vars` values are templates too, rendered first, so one can build on `env`.
 
 use crate::config::Subject;
-use anyhow::{Context as _, Result};
+use jdx_err::{Context as _, Result};
 use std::collections::BTreeMap;
 use tera::{Context, Tera};
 
@@ -121,7 +121,7 @@ pub fn render(mut s: Subject, bench: &str, env: &BTreeMap<String, String>) -> Re
             return Ok(value.to_string());
         }
         tera.render_str(value, ctx, false)
-            .map_err(|e| anyhow::anyhow!("{e:#}"))
+            .map_err(|e| jdx_err::err!("{e:#}"))
             .with_context(|| format!("could not render {field}: {value:?}"))
     };
 
@@ -140,7 +140,7 @@ pub fn render(mut s: Subject, bench: &str, env: &BTreeMap<String, String>) -> Re
         });
         let Some(i) = ready else {
             let names: Vec<&str> = pending.iter().map(|(k, _)| k.as_str()).collect();
-            anyhow::bail!("vars refer to each other in a cycle: {}", names.join(", "));
+            jdx_err::bail!("vars refer to each other in a cycle: {}", names.join(", "));
         };
         let (k, v) = pending.remove(i);
         ctx.insert("vars", &done);

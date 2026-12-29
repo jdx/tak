@@ -10,7 +10,7 @@
 //! locally, and the numbers stop being comparable without anyone noticing.
 
 use crate::compare::{Gate, Gates};
-use anyhow::{Context, Result, bail};
+use jdx_err::{Context, OptionExt, Result, bail};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -507,14 +507,14 @@ pub enum Runs {
 }
 
 impl std::str::FromStr for Runs {
-    type Err = anyhow::Error;
+    type Err = jdx_err::Error;
     fn from_str(s: &str) -> Result<Self> {
         if s == "auto" {
             return Ok(Runs::Auto);
         }
         s.parse()
             .map(Runs::Fixed)
-            .map_err(|_| anyhow::anyhow!("runs must be a number or \"auto\", not {s:?}"))
+            .map_err(|_| jdx_err::err!("runs must be a number or \"auto\", not {s:?}"))
     }
 }
 
@@ -550,7 +550,7 @@ pub fn parse_duration(text: &str) -> Result<Duration> {
     let (num, unit) = t.split_at(split);
     let n: f64 = num
         .parse()
-        .map_err(|_| anyhow::anyhow!("not a duration: {text:?} (try `30s` or `2m`)"))?;
+        .map_err(|_| jdx_err::err!("not a duration: {text:?} (try `30s` or `2m`)"))?;
     let secs = match unit.trim() {
         "ms" => n / 1000.0,
         "" | "s" => n,
@@ -563,7 +563,7 @@ pub fn parse_duration(text: &str) -> Result<Duration> {
     }
     // Finite and positive can still be too large for a Duration; that is a
     // configuration error, not a panic.
-    Duration::try_from_secs_f64(secs).map_err(|_| anyhow::anyhow!("duration too large: {text:?}"))
+    Duration::try_from_secs_f64(secs).map_err(|_| jdx_err::err!("duration too large: {text:?}"))
 }
 
 /// The name a single-command benchmark records under. `compare` renders this

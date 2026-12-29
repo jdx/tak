@@ -574,7 +574,7 @@ fn allocation_runs_are_vetted_around_each_prepare() {
     assert_eq!(*vetted.borrow(), expected);
 
     std::fs::remove_file(&log).unwrap();
-    let refuse = || anyhow::bail!("dir leads out of the checkout");
+    let refuse = || jdx_err::bail!("dir leads out of the checkout");
     let err = measure::subject_allocations_vetted(&s, &Settings::default(), &refuse).unwrap_err();
     assert!(format!("{err:#}").contains("leads out"), "{err:#}");
     assert!(!log.exists(), "neither the prepare nor the subject ran");

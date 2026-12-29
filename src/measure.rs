@@ -22,7 +22,7 @@ use crate::config::{
     AutoRuns, CountUntil, DEFAULT_OK_EXIT_CODES, MetricSource, Runs, SELF_TOOL, Subject,
 };
 use crate::settings::Settings;
-use anyhow::{Context, Result, bail};
+use jdx_err::{Context, OptionExt, Result, bail};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -519,7 +519,7 @@ fn metric_cmd_once(argv: &[String], site: &Site) -> Result<f64> {
         );
     }
     let text = std::str::from_utf8(&out.stdout)
-        .map_err(|_| anyhow::anyhow!("`{bin}` printed something that is not UTF-8"))?;
+        .map_err(|_| jdx_err::err!("`{bin}` printed something that is not UTF-8"))?;
     parse_metric_value(text).with_context(|| format!("`{bin}`"))
 }
 
@@ -2019,13 +2019,13 @@ fn count(
     let (scratch, unkept) = match (profile || exec).then(tempfile::tempdir) {
         Some(Ok(d)) => (Some(d), None),
         Some(Err(e)) if exec => {
-            return Err(anyhow::Error::new(e)
+            return Err(jdx_err::Error::new(e)
                 .context("could not create a directory for callgrind's counts"));
         }
         Some(Err(e)) => (
             None,
             Some(
-                anyhow::Error::new(e)
+                jdx_err::Error::new(e)
                     .context("could not create a directory for cachegrind profiles"),
             ),
         ),
@@ -2130,7 +2130,7 @@ fn count(
         .expect("the minimum is one of the samples");
     let kept = match (scratch, unkept) {
         _ if exec => profile.then(|| {
-            Err(anyhow::anyhow!(
+            Err(jdx_err::err!(
                 "no profile is kept for count_until = \"exec\": the count comes from callgrind, whose profile tak profile does not read"
             ))
         }),
@@ -2639,7 +2639,7 @@ git version 2.43.0
     fn subject_commands_remove_the_default_denied_variables() {
         let removed = removals(&Settings::default());
         for key in Settings::default().scrubbed_env() {
-            assert!(removed.contains(&key.to_string()), "{key} not removed");
+            assert!(removed.iter().any(|i| i == key), "{key} not removed");
         }
     }
 
@@ -2652,8 +2652,8 @@ git version 2.43.0
             env_allow: Vec::new(),
             ..Settings::default()
         });
-        assert!(removed.contains(&"CUSTOM_SECRET".to_string()));
-        assert!(!removed.contains(&"GITHUB_TOKEN".to_string()));
+        assert!(removed.iter().any(|i| i == "CUSTOM_SECRET"));
+        assert!(!removed.iter().any(|i| i == "GITHUB_TOKEN"));
     }
 
     /// An allowed variable is not removed, so a subject that genuinely needs
@@ -2665,8 +2665,8 @@ git version 2.43.0
             env_allow: vec!["GITHUB_TOKEN".into()],
             ..Settings::default()
         });
-        assert!(!removed.contains(&"GITHUB_TOKEN".to_string()));
-        assert!(removed.contains(&"GH_TOKEN".to_string()));
+        assert!(!removed.iter().any(|i| i == "GITHUB_TOKEN"));
+        assert!(removed.iter().any(|i| i == "GH_TOKEN"));
     }
 
     #[test]
@@ -3442,7 +3442,7 @@ git version 2.43.0
         );
         assert_eq!(log.events[..3], ["setup:0", "setup:1", "drop:1"]);
         assert!(!log.events[3..].iter().any(|e| e.starts_with("setup:")));
-        assert!(!log.events.contains(&"start:1".to_string()));
+        assert!(!log.events.iter().any(|i: &String| i == "start:1"));
         assert_eq!(res[0].as_ref().unwrap().times.len(), 2);
         assert_eq!(res[2].as_ref().unwrap().times.len(), 2);
         let msg = format!("{:#}", res[1].as_ref().unwrap_err());

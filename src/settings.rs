@@ -11,7 +11,7 @@
 //! empty, so setting a value in `tak.toml` is not undone by the flag being
 //! unused.
 
-use anyhow::{Context, Result, anyhow};
+use jdx_err::{Context, Result, err};
 use std::path::Path;
 use usage_rs::config::{
     Layer, LayerCtx, LayerError, LayerOutput, Layers, Origin, SourceKind, Ty, Value,
@@ -494,14 +494,14 @@ impl Settings {
             Self::SETTINGS_REGISTRY,
             Layers::new().then(&cli).then(&env).then(&config),
         )
-        .map_err(|e| anyhow!("{e}"))?;
+        .map_err(|e| err!("{e}"))?;
         // A typo must not silently become the default and let a regression
         // through a gate the user thought they set — say so, then proceed with
         // the value the remaining sources produce.
         for warning in usage_rs::config::explain::warnings(&resolved) {
             eprintln!("warning: {warning}");
         }
-        let mut settings = Self::read(&resolved).map_err(|e| anyhow!("{e}"))?;
+        let mut settings = Self::read(&resolved).map_err(|e| err!("{e}"))?;
         // `TAK_ENV_DENY=A,,B` never named an empty variable; the hand-written
         // reader dropped blanks and call sites still rely on that.
         settings.env_deny.retain(|name| !name.is_empty());

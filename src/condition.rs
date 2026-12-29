@@ -18,9 +18,9 @@
 //! and the string and collection builtins are there; `matches`, JSON and the
 //! date functions are not.
 
-use anyhow::{Context as _, Result, bail};
 use expr::{Context, Value};
 use indexmap::IndexMap;
+use jdx_err::{Context as _, Result, bail};
 use std::collections::BTreeMap;
 
 /// Check a condition parses, without evaluating it. Run when `tak.toml` is
@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 pub fn check(when: &str) -> Result<()> {
     expr::compile(when)
         .map(|_| ())
-        .map_err(|e| anyhow::anyhow!("{e}"))
+        .map_err(|e| jdx_err::err!("{e}"))
         .with_context(|| format!("invalid `when`: {when:?}"))
 }
 
@@ -52,7 +52,7 @@ pub fn eval(
     ctx.insert("bench", bench);
     ctx.insert("subject", subject.unwrap_or(""));
     let value = expr::eval(when, &ctx)
-        .map_err(|e| anyhow::anyhow!("{e}"))
+        .map_err(|e| jdx_err::err!("{e}"))
         .with_context(|| format!("could not evaluate `when`: {when:?}"))?;
     match value.as_bool() {
         Some(b) => Ok(b),
