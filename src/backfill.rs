@@ -12,8 +12,8 @@
 //! credential helpers are already solved there, and the dependency tree stays
 //! small.
 
-use anyhow::{Context, Result, bail};
 use asset_picker::{AssetPicker, Format, detect_platform_from_url};
+use jdx_err::{Context, OptionExt, Result, bail};
 use serde::Deserialize;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -651,9 +651,9 @@ mod tests {
     #[test]
     fn windows_archives_may_carry_an_exe_suffix() {
         let c = binary_candidates("mycli");
-        assert!(c.contains(&"mycli".to_string()));
+        assert!(c.iter().any(|i| i == "mycli"));
         if cfg!(windows) {
-            assert!(c.contains(&"mycli.exe".to_string()));
+            assert!(c.iter().any(|i| i == "mycli.exe"));
         }
         // An explicit .exe must not become mycli.exe.exe.
         assert_eq!(binary_candidates("mycli.exe").len(), 1);

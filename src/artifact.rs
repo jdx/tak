@@ -7,7 +7,7 @@
 //! written through [`crate::notes`], so malformed input cannot bypass Tak's
 //! canonical line format or its non-forced, merge-and-retry push path.
 
-use anyhow::{Context, Result, bail};
+use jdx_err::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;

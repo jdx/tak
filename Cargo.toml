@@ -42,7 +42,7 @@ name = "tak"
 path = "src/main.rs"
 
 [dependencies]
-anyhow = "1"
+jdx-err = { version = "0.1", features = ["cli"] }
 asset-picker = { path = "crates/asset-picker", version = "0.0.2" }
 fastrand = "2"
 usage-rs = { version = "7", features = ["diagnostics", "config", "completions"] }

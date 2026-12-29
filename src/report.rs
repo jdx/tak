@@ -10,7 +10,7 @@
 //! It deliberately detects nothing: it draws what was recorded and leaves the
 //! judgement of what counts as a step to the reader and to the gate.
 
-use anyhow::{Result, bail};
+use jdx_err::{Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 

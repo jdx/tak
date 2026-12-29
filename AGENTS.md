@@ -103,7 +103,7 @@ reason the library target exists — keep it that way rather than growing a publ
 
 ## Conventions in this codebase
 
-- **Errors:** `anyhow::Result` throughout, with `.context()` / `.with_context()` naming the
+- **Errors:** `jdx_err::Result` throughout, with `.context()` / `.with_context()` naming the
   thing that failed. `bail!` for domain errors. No `thiserror` yet.
 - **No `tracing`, no `log`.** Results go to stdout with `println!`; diagnostics to stderr with
   `eprintln!`. This is a CLI whose entire output is a handful of numbers.

@@ -24,7 +24,7 @@
 //! syntax is a second thing to get wrong in a line nobody tests. An accepted
 //! benchmark still shows its full change in the report.
 
-use anyhow::{Result, bail};
+use jdx_err::{Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The trailer key. git matches trailer keys case-insensitively, so

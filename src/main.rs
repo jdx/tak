@@ -2,7 +2,7 @@
 //!
 //! Pre-v1: interfaces and behavior are not finalized and may change between releases.
 
-use anyhow::{Context, Result, bail};
+use jdx_err::{Context, OptionExt, Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use usage_rs::{Args, Cli, Subcommands};
@@ -3699,7 +3699,7 @@ fn main() -> Result<()> {
     match cli.cmd {
         Cmd::Completion { shell } => {
             let shell = usage_rs::complete::Shell::from_name(&shell)
-                .ok_or_else(|| anyhow::anyhow!("unsupported shell: {shell}"))?;
+                .ok_or_else(|| jdx_err::err!("unsupported shell: {shell}"))?;
             print!("{}", Cli::completion_script(shell));
             Ok(())
         }

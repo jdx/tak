@@ -10,7 +10,7 @@
 //!
 //! Git is a subprocess here for the same reason it is in [`crate::notes`].
 
-use anyhow::{Context, Result, bail};
+use jdx_err::{Context, OptionExt, Result, bail};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;

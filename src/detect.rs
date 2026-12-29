@@ -16,7 +16,7 @@
 //! Everything below [`gather`] is a pure function over `(sha, records)`
 //! sequences, so the rules are tested without a repository.
 
-use anyhow::Result;
+use jdx_err::Result;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::accept::{Acceptances, TRAILER};

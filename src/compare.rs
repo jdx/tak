@@ -116,7 +116,7 @@ pub struct Gate {
 
 impl Gate {
     /// An enabled gate, checked.
-    pub fn new(pct: f64, min_delta: u64) -> anyhow::Result<Self> {
+    pub fn new(pct: f64, min_delta: u64) -> jdx_err::Result<Self> {
         check_pct(pct)?;
         Ok(Self {
             pct,
@@ -150,9 +150,9 @@ impl Gate {
 /// NaN passes everything while looking set. A negative percentage fails a
 /// benchmark that did not move, and infinity is `enabled = false` spelled in a
 /// way the report cannot show.
-pub fn check_pct(pct: f64) -> anyhow::Result<()> {
+pub fn check_pct(pct: f64) -> jdx_err::Result<()> {
     if !pct.is_finite() || pct < 0.0 {
-        anyhow::bail!("a gate percentage must be a finite number, 0 or more, not {pct}");
+        jdx_err::bail!("a gate percentage must be a finite number, 0 or more, not {pct}");
     }
     Ok(())
 }

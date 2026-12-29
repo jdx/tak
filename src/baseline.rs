@@ -18,7 +18,7 @@
 //! One [`Record::to_line`] per line, the same bytes a note would hold, so a
 //! baseline is read by the same parser and skips the same unreadable lines.
 
-use anyhow::{Context, Result, bail};
+use jdx_err::{Context, Result, bail};
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};

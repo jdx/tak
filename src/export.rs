@@ -12,7 +12,7 @@
 //! for one whose heap allocations were counted, and `metrics` only for one
 //! with custom metrics.
 
-use anyhow::{Context, Result};
+use jdx_err::{Context, Result};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;

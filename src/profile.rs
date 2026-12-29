@@ -17,7 +17,7 @@
 //! note is a set of one-line records that concurrent writers deduplicate by
 //! exact bytes — see [`crate::record`].
 
-use anyhow::{Context, Result, bail};
+use jdx_err::{Context, OptionExt, Result, bail};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
