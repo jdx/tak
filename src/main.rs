@@ -3692,7 +3692,22 @@ fn cmd_settings(resolved: &Settings, docs: bool) -> Result<()> {
     Ok(())
 }
 
-fn main() -> Result<()> {
+fn main() -> std::process::ExitCode {
+    let mode = if backtrace_enabled() {
+        jdx_err::Mode::Verbose
+    } else {
+        jdx_err::Mode::Friendly
+    };
+    jdx_err::Renderer::new().mode(mode).handle_exit(run())
+}
+
+fn backtrace_enabled() -> bool {
+    ["RUST_BACKTRACE", "RUST_LIB_BACKTRACE"]
+        .into_iter()
+        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty() && v != "0"))
+}
+
+fn run() -> Result<()> {
     // The settings layer beside the parsed struct: what was given on the
     // command line contributes, and what was left off does not.
     let (cli, overrides) = Cli::parse_with_settings();
