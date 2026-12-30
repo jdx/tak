@@ -32,7 +32,6 @@ automerge = true
 [upgrade_prs.groups.node-major]
 tools = ["node"]
 bump = true
-automerge = true
 
 # Waits for review: see the comment on communique in [tools].
 [upgrade_prs.groups.communique]
@@ -43,6 +42,7 @@ tools = ["communique"]
 cargo = ["*"]
 source_urls = ["https://github.com/jdx/*"]
 bump = true
+breaking = "separate"
 minimum_release_age = "0s"
 automerge = true
 
