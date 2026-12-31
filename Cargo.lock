@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "tak-cli"
-version = "0.0.20"
+version = "0.0.21"
 dependencies = [
  "asset-picker",
  "expr-lang",
