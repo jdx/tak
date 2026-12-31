@@ -54,12 +54,13 @@ Each crate has a Trusted Publisher on crates.io pointing at `jdx/tak` and the wo
 filename `release-plz.yml`. **Renaming that workflow breaks publishing** until the trusted
 publisher is updated to match.
 
-Two secrets are stored:
+One secret is stored:
 
 | secret | used by | why |
 |---|---|---|
 | `RELEASE_PLZ_TOKEN` | `release-plz.yml`, `auto-merge-release.yml` | A PAT with `contents: write` and `pull-requests: write`. The built-in `GITHUB_TOKEN` cannot be used: events it raises do not trigger other workflows, so the release PR it opened would never run CI. communique also needs it to read the *draft* release — the `/releases/tags` endpoint hides drafts, so it falls back to listing releases, which requires write access. |
-| `ANTHROPIC_API_KEY` | `release-plz.yml` (`enhance-release`) | communique's model calls. Without it, note generation fails and the release publishes with the `cliff.toml` body. |
+
+communique signs in to Claude through GitHub OIDC, with the repository variables `ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID`. If that fails, note generation fails and the release publishes with the `cliff.toml` body.
 
 ## Building a release by hand
 
