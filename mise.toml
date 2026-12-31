@@ -1,4 +1,4 @@
-min_version = "2026.12.22"
+min_version = "2026.12.23"
 
 [tools]
 # hk.pkl loads its schema from the hk binary (hk:/Config.pkl); the tool floats and is resolved by mise.lock.
@@ -23,6 +23,9 @@ node = "26"
 # groups below change the shared ones or come before them.
 [upgrade_prs]
 extends = "git::https://github.com/jdx/workflows.git//upgrade-prs.toml"
+# Other days bring only security fixes, and the groups that the shared rules
+# run daily.
+schedule = "wednesday"
 
 # Waits for review: see the comment on communique in [tools].
 [upgrade_prs.groups.communique]
