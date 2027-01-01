@@ -1,83 +1,110 @@
 # Releasing
 
-Releases are automated with [release-plz](https://release-plz.dev). Merge to `main`, and
-release-plz opens a release PR that bumps versions and writes the changelog. Merging *that*
-tags, publishes to crates.io, builds binaries for seven targets, attaches them, rewrites the
-release notes, and publishes the GitHub release.
+A release is made from one commit of `main` on a branch of its own. Later merges go into the
+next one. Nothing is published until the maintainer has confirmed that commit with a passkey.
 
-The release stays a draft until its binaries are attached and its notes are written, so it
-never appears half-finished.
+1. `start-release.yml` takes the newest commit on `main` whose `final` check passed, sets the
+   versions with `scripts/prepare-release`, pushes `release/<version>` and opens a pull request.
+2. It starts `release-plz.yml` on `main`, which tests exactly that commit, builds the binaries
+   and crates without any credentials, writes the notes, and has Claude review the changes for
+   obvious malware. The review only informs.
+3. The maintainer confirms the commit on <https://releases.jdx.dev>. Every job that signs or
+   publishes is in the environment `release`, which waits for this. One confirmation covers them
+   all for 24 hours.
+4. The packslip is signed and everything is attached to a draft. Then the crates go to crates.io,
+   and the GitHub release is published, which makes the tag.
+5. The release pull request is merged back into `main` with a merge commit.
+
+The steps come from [communique](https://communique.jdx.dev)'s actions. release-plz isn't used.
 
 ## Cadence
 
-Nobody merges the release PR by hand. `auto-merge-release.yml` runs daily at 10:00 UTC and
-merges it only if **both** hold:
+`start-release.yml` runs daily at 10:00 UTC and starts a release only if **both** hold:
 
-- the most recent `v*` or `asset-picker-v*` tag is at least **6.5 days** old, and
-- at least one `fix:` or `feat:` commit has landed since it
+- the last release is at least **6.5 days** old (`every = "7d"`, minus half a day), and
+- at least one tested `fix:` or `feat:` commit has landed since
 
-Docs, CI and chore commits therefore accumulate without producing a release. To release
-sooner, dispatch it manually — that skips both guards:
+Both are set under `[release]` in `communique.toml`. Docs, CI and chore commits therefore
+accumulate without producing a release. By hand, a release starts whenever a file of a crate has
+changed:
 
 ```sh
-gh workflow run auto-merge-release.yml
+gh workflow run start-release.yml -R jdx/tak
 ```
 
-## Release notes
+`-f dry-run=true` only shows the version and the changed files in the log.
 
-`release-plz` writes the release body from commit subjects using `cliff.toml`.
-[communique](https://github.com/jdx/communique) then rewrites it into prose from the commits,
-pull requests and diffs, in the `enhance-release` job. It runs while the release is still a
-draft and in parallel with the binary builds, so it costs no wall clock and the raw version is
-never visible.
+## Versions
 
-Tone and project context live in `communique.toml`. The tool version is pinned in `mise.toml` —
-that is the only thing mise is used for in this repository.
+| crate | version | what it is |
+|---|---|---|
+| `tak-cli` | The version of the release, with the tag `vX.Y.Z`. | The binary. Named `tak-cli` because bare `tak` on crates.io is a dormant 2016 board-game implementation — the same workaround as `usage-cli` and `pitchfork-cli`. The installed binary is `tak`. |
+| `asset-picker` | Its own. It only rises when a file in `crates/asset-picker` changed since the release that published the present one. No tag since 0.0.2. | The release-asset selection library. Its changelog is in its folder. |
 
-The job is `continue-on-error`, so if generation fails the release still publishes, with the
-`cliff.toml` notes intact.
+A new `asset-picker` always comes with a new `tak-cli`, which depends on exactly that version.
+`release-plz.yml` asks crates.io about every crate of the workspace and publishes each version
+that is missing there, so none can stay behind unnoticed.
 
-## Crates
+In 0.0.x, every change raises the last number. `scripts/prepare-release` stops with an error
+after 0.0.x: decide then how features and breaking changes count.
 
-| crate | what it is |
-|---|---|
-| `tak-cli` | The binary. Named `tak-cli` because bare `tak` on crates.io is a dormant 2016 board-game implementation — the same workaround as `usage-cli` and `pitchfork-cli`. The installed binary is `tak`. |
-| `asset-picker` | The release-asset selection library. Published to crates.io, but gets no GitHub release: it has no assets to attach. |
+## Rules
 
-## Publishing credentials
+- **Never merge, squash, rebase or force-push a release pull request by hand.** The tag has to
+  stay in `main`'s history.
+- **Don't push a branch called `release`.** Git can't store it next to `release/<version>`, so no
+  release could start.
+- **Keep the names `release-plz.yml` and `release.yml`.** crates.io accepts the crates only from
+  the first. Installers such as mise remember that the second, on `main`, signed the packslip and
+  the attestations.
+- **Don't compile anything in a job that can sign, publish or push.** Build scripts of
+  dependencies would run next to its credentials.
+- **Keep the file names of the release.** `tak-action`, mise and `tak backfill` look for
+  `tak-<target>.tar.gz` or `.zip`, and `tak-action` checks them against `SHA256SUMS`.
 
-There are none. Publishing uses crates.io trusted publishing: `id-token: write` in
-`release-plz.yml` lets `rust-lang/crates-io-auth-action` exchange a GitHub OIDC token for a
-short-lived crates.io one, scoped to this repository and this workflow file.
+## When something goes wrong
 
-Each crate has a Trusted Publisher on crates.io pointing at `jdx/tak` and the workflow
-filename `release-plz.yml`. **Renaming that workflow breaks publishing** until the trusted
-publisher is updated to match.
+**A check failed, or a fix has to go in before the release is out:** merge the fix into `main`,
+wait for `final`, reject the waiting run on the release site, and replace the release:
+
+```sh
+gh workflow run start-release.yml -R jdx/tak -f replace=true
+```
+
+**A run stopped halfway:** repeat its failed jobs. What is public already isn't published twice.
+A release can't be replaced anymore once its first crate went out.
+
+**Merging back failed because of a conflict:** the release is out all the same. Merge `main` into
+the release branch, resolve the conflict, push, and start `release-plz.yml` again with that
+branch. It only tests and merges then.
+
+**To give up on a release:** reject it on the release site and close its pull request.
+
+## Trying the build
+
+```sh
+gh workflow run release.yml -R jdx/tak --ref my-branch
+```
+
+builds all files from that branch and checks the completions. It signs and uploads nothing to a
+release.
+
+## Credentials
+
+crates.io uses trusted publishing: a job gets a token for a few minutes if it runs in
+`release-plz.yml` of `jdx/tak`, in the environment `release`. **Renaming that workflow breaks
+publishing.** The packslip is signed with the identity of `release.yml`, without a key.
 
 One secret is stored:
 
 | secret | used by | why |
 |---|---|---|
-| `RELEASE_PLZ_TOKEN` | `release-plz.yml`, `auto-merge-release.yml` | A PAT with `contents: write` and `pull-requests: write`. The built-in `GITHUB_TOKEN` cannot be used: events it raises do not trigger other workflows, so the release PR it opened would never run CI. communique also needs it to read the *draft* release — the `/releases/tags` endpoint hides drafts, so it falls back to listing releases, which requires write access. |
+| `RELEASE_PLZ_TOKEN` | `start-release.yml`, `release-plz.yml` and the dependency updates | A token with `contents: write` and `pull-requests: write`. Events raised by the built-in `GITHUB_TOKEN` don't start other workflows, so neither CI on the release pull request nor the comments on fixed issues would run. |
 
-communique signs in to Claude through GitHub OIDC, with the repository variables `ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID`. If that fails, note generation fails and the release publishes with the `cliff.toml` body.
-
-## Building a release by hand
-
-```sh
-gh workflow run release.yml -f tag=v0.1.0
-```
-
-Builds all seven targets, attaches them with `--clobber`, and publishes the release. It is
-idempotent. The tag and the GitHub release must already exist — release-plz creates both, and
-this workflow only rebuilds and reattaches.
-
-The undraft happens only on manual dispatch — when `release-plz.yml` calls the same workflow,
-it publishes the release itself once the assets are in place.
-
-`release-plz.yml` can also be dispatched manually, but that cannot conjure a release out of
-nothing: release-plz compares packaged file contents against crates.io and opens a release PR
-only when they differ. "already up to date" means the published crate really is identical.
+communique signs in to Claude through GitHub OIDC, with the repository variables
+`ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID`. That only works in
+`release-plz.yml` on `main`. Without release notes, nothing is published: repeat the failed job.
+Tone and project context for them are in `communique.toml`.
 
 ## Targets
 

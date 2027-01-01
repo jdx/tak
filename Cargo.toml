@@ -23,11 +23,10 @@ exclude = [
     ".entire/",
     "AGENTS.md",
     "CLAUDE.md",
-    "cliff.toml",
     "communique.toml",
     "mise.toml",
-    "release-plz.toml",
     "RELEASING.md",
+    "scripts/",
     "tak.usage.kdl",
 ]
 license = "MIT"

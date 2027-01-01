@@ -1,43 +1,53 @@
+# Builds the files of a release, waits for the maintainer's confirmation, and
+# attaches them to a draft with a signed packslip. release-plz.yml calls this and
+# publishes the draft.
+#
+# Keep the name of this file, and sign releases nowhere else: installers such as
+# mise remember that this workflow file signed the packslip and the attestations.
+#
+# Started by hand, it only builds: from the branch that you start it on, without
+# signing or uploading anything to a release.
 name: release
 
-# Builds a binary per target and attaches them to an existing release.
-#
-# Normally called by release-plz.yml against the draft it just created, so the
-# release is only published once its assets are in place. `workflow_dispatch`
-# is there for re-running a build that failed after the tag already existed.
-
 permissions: {}
-
-# Never cancel an upload that is already running.
-concurrency:
-  group: release-${{ inputs.tag }}
-  cancel-in-progress: false
 
 on:
   workflow_call:
     inputs:
+      branch:
+        description: Release branch
+        required: true
+        type: string
       tag:
         required: true
         type: string
+      commit:
+        description: The release commit
+        required: true
+        type: string
+    outputs:
+      files:
+        description: All files of the draft with their checksums
+        value: ${{ jobs.packslip.outputs.files }}
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag to attach binaries to, e.g. v0.1.0"
-        required: true
-        type: string
+
+concurrency:
+  group: tak-release-${{ inputs.tag || github.run_id }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Build scripts of dependencies run here, so this job has no token that can write.
   build:
-    name: ${{ matrix.target }}
+    name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
       contents: read
     strategy:
-      # One target failing should not deny the others their artifacts.
+      # One failure shouldn't hide another.
       fail-fast: false
       matrix:
         include:
@@ -61,12 +71,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
-
-      # Cross-compiles and produces the archive. `dry-run` builds without
-      # uploading, so a later target failing cannot leave a half-populated
-      # release behind — everything is attached in one step at the end.
+      # The dry run makes the archive and leaves it here. The release doesn't exist
+      # yet, and the packslip job attaches everything at once.
       - uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1
         with:
           bin: tak
@@ -76,67 +84,42 @@ jobs:
           # psm (under pest and stacker) compiles assembly with the target's C
           # compiler, and the runner has no x86_64-linux-musl-gcc.
           build-tool: ${{ (startsWith(matrix.target, 'aarch64-unknown-linux') || endsWith(matrix.target, '-linux-musl')) && 'cross' || 'cargo' }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: refs/tags/${{ inputs.tag || 'dryrun' }}
           dry-run: true
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          dry-run-intended: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: binary-${{ matrix.target }}
+          name: files-${{ matrix.target }}
           path: |
             tak-*.tar.gz
             tak-*.zip
-          # Only needed long enough for the attach job to collect them.
-          retention-days: 1
           if-no-files-found: error
+          retention-days: 35 # a release can wait 30 days for its confirmation
 
-  attach:
-    name: Attach to release
+  # Runs the new program, so this job has no token that can write either.
+  completions:
+    name: Checksums, CLI specification and completions
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
-      contents: write
-      # The packslip is signed with this job's OIDC identity and its
-      # artifacts are attested; neither is possible without these.
-      id-token: write
-      attestations: write
+      contents: read
+    outputs:
+      files: ${{ steps.sums.outputs.files }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: artifacts
-
-      - name: Collect assets
+          pattern: files-*
+          path: dist
+          merge-multiple: true
+      # tak-action and others check a download against this. `tak backfill` skips it
+      # when it picks an asset.
+      - name: Make SHA256SUMS
         run: |
-          mkdir -p release-assets
-          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' \) \
-            -exec mv {} release-assets/ \;
-          ls -la release-assets/
-          # An empty upload would silently produce a release with no binaries.
-          [ -n "$(ls -A release-assets/)" ] || {
-            echo "::error::no binaries were produced"; exit 1; }
-
-      # Checksums let people verify a download, and `tak backfill` skips
-      # sidecars when picking an asset, so they cost nothing downstream.
-      - name: Generate checksums
-        run: |
-          cd release-assets
-          sha256sum -- * > SHA256SUMS
-          cat SHA256SUMS
-
-      - name: Attach to release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" release-assets/* --repo "${{ github.repository }}" --clobber
-
-      # SHA256SUMS says the files did not change in transit; the packslip
-      # says who built them. It is one signed document holding every
-      # archive's digest, the executable inside it, the shared objects it
-      # needs from the host, and the build provenance of each file, signed
-      # keylessly with this job's identity. `tak backfill` picking an asset
-      # can check it against jdx/tak's identity with no key to distribute.
-      # See https://packslip.dev.
+          mkdir made
+          cd dist
+          sha256sum -- * > ../made/SHA256SUMS
+          cat ../made/SHA256SUMS
       - name: Install completion syntax checkers
         timeout-minutes: 5
         run: |
@@ -149,38 +132,86 @@ jobs:
           if ! command -v pwsh >/dev/null 2>&1; then
             sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y powershell
           fi
-      - name: Publish the CLI specification and completions
+      - name: Make the CLI specification and completions
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
-          REPO: ${{ github.repository }}
         run: |
-          mkdir -p bin
-          tar -xzf release-assets/tak-x86_64-unknown-linux-gnu.tar.gz -C bin
-          bin/tak usage > tak.usage.kdl
+          mkdir bin
+          tar -xzf dist/tak-x86_64-unknown-linux-gnu.tar.gz -C bin
+          version=$(bin/tak --version)
+          echo "$version"
+          if [[ -n $TAG && $version != "tak ${TAG#v}" ]]; then
+            echo "::error::the program says '$version', but the release is $TAG"
+            exit 1
+          fi
+          bin/tak usage > made/tak.usage.kdl
+          test -s made/tak.usage.kdl
           for shell in bash zsh fish powershell; do
-            bin/tak completion "$shell" > tak.$shell
-            test -s tak.$shell
-            grep -Fq '__complete_word__' tak.$shell
-            bin/tak __complete_word__ --shell "$shell" --line 'tak ru' | grep -Fq -- 'run'
+            bin/tak completion "$shell" > "made/tak.$shell"
+            test -s "made/tak.$shell"
+            grep -Fq '__complete_word__' "made/tak.$shell"
+            candidates=$(bin/tak __complete_word__ --shell "$shell" --line 'tak ru')
+            grep -Fq -- 'run' <<<"$candidates"
           done
-          bash -n tak.bash
-          zsh -n tak.zsh
-          fish --no-execute tak.fish
+          bash -n made/tak.bash
+          zsh -n made/tak.zsh
+          fish --no-execute made/tak.fish
           cat > completion-syntax-check.ps1 <<'POWERSHELL'
           $ErrorActionPreference = 'Stop'
-          foreach ($script in Get-ChildItem -LiteralPath "." -Filter '*.powershell') {
+          foreach ($script in Get-ChildItem -LiteralPath "made" -Filter '*.powershell') {
             $parseErrors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$null, [ref]$parseErrors)
             if ($parseErrors.Count) { $parseErrors | Write-Error; exit 1 }
           }
           POWERSHELL
           pwsh -NoProfile -NonInteractive -File completion-syntax-check.ps1
-          gh release upload "$TAG" tak.usage.kdl tak.bash tak.zsh tak.fish tak.powershell --repo "$REPO" --clobber
-      - uses: jdx/packslip@0143771ed20a611e46ce3df90b8a60655a75af0b # v1.12.2
+      # The draft gets exactly these files: 7 archives, SHA256SUMS and 5 others.
+      - name: List the files with their checksums
+        id: sums
+        run: |
+          cp made/* dist/
+          cd dist
+          test "$(find . -type f | wc -l)" = 13
+          sums=$(sha256sum -- *)
+          printf 'files<<END\n%s\nEND\n' "$sums" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          tag: ${{ inputs.tag }}
-          artifacts: release-assets/tak-*.tar.gz release-assets/tak-*.zip
+          name: files-completions
+          path: made/*
+          if-no-files-found: error
+          retention-days: 35 # a release can wait 30 days for its confirmation
+
+  # SHA256SUMS says the files did not change in transit; the packslip says who built
+  # them. It is one signed document holding every archive's digest, the executable
+  # inside it, the shared objects it needs from the host, and the build provenance of
+  # each file, signed keylessly with this job's identity. See https://packslip.dev.
+  #
+  # Waits until the maintainer confirms this commit on the release site. Installers
+  # trust what is signed here, so nothing that was rejected may get a packslip.
+  packslip:
+    name: Draft and packslip
+    needs: completions
+    if: inputs.tag != ''
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      files: ${{ steps.stage.outputs.files }}
+    steps:
+      # Everything is attached before the release goes public. After that, GitHub
+      # doesn't let anybody change its files.
+      - uses: jdx/communique/release-stage@f15a0595252d3ef3b58cf1c48d82680421cc0917 # v1.19.0
+        id: stage
+        with:
+          branch: ${{ inputs.branch }}
+          commit: ${{ inputs.commit }}
+          artifacts: files-*
+          files: ${{ needs.completions.outputs.files }}
+          signer: .github/workflows/release.yml@refs/heads/main
           bin: tak
           resources: |
             cli-spec/usage=asset:tak.usage.kdl
@@ -188,28 +219,3 @@ jobs:
             completion/zsh=asset:tak.zsh
             completion/fish=asset:tak.fish
             completion/powershell=asset:tak.powershell
-
-      # Called from release-plz.yml, undrafting is that workflow's job — it
-      # happens after this one returns. Run by hand, nothing else will do it,
-      # and the release would sit drafted forever. Since manual dispatch is the
-      # documented recovery for a build that failed after the tag existed, that
-      # would leave the recovery path itself broken.
-      - name: Publish the release
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
-        run: gh release edit "$TAG" --repo "${{ github.repository }}" --draft=false
-
-  comment-release-fixes:
-    needs: attach
-    if: ${{ github.event_name == 'workflow_dispatch' && needs.attach.result == 'success' }}
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: write
-      discussions: write
-    uses: jdx/workflows/.github/workflows/comment-release-fixes.yml@70c416727cc1ecd495dfc01330b7c7a120ea0e03 # v1.5.0
-    with:
-      tag: ${{ inputs.tag }}
-      marker_prefix: tak-fixed-in
