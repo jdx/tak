@@ -179,14 +179,11 @@ jobs:
     # GitHub accepts a skipped required check. Evaluate the results even on cancellation.
     if: ${{ always() }}
     steps:
-      - name: Fail if the run was cancelled
-        if: cancelled()
-        run: exit 1
       - name: Check job results
         if: |
+          cancelled() ||
           needs.test.result != 'success' ||
           needs.test-macos.result != 'success' ||
           needs.docker.result != 'success' ||
           needs.docs.result != 'success'
         run: exit 1
-      - run: echo "All CI jobs completed successfully"
