@@ -21,3 +21,15 @@ Credit only people other than @jdx. @jdx maintains tak and writes most changes, 
 
 [defaults]
 emoji = false
+
+[release]
+# tak-cli and asset-picker have versions of their own.
+version_command = "scripts/prepare-release"
+title = "chore: release v{version}"
+labels = ["release"]
+# Passes only if every job of ci.yml did.
+checks = ["final"]
+# The daily run of start-release.yml starts a release only then. Half a day is
+# subtracted, so a release from just after that run's time isn't late.
+every = "7d"
+types = ["feat", "fix"]

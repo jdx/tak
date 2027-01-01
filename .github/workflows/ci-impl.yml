@@ -6,13 +6,18 @@ on:
       trusted:
         required: true
         type: boolean
+      ref:
+        description: Commit to test, instead of the one that the run is for
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
+# Only pull requests cancel an older run. See ci.yml.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ inputs.ref || github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -27,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       # The tasks live in mise.toml so that a laptop and this runner invoke the
@@ -34,8 +40,7 @@ jobs:
       # This job only runs Rust tasks, so it installs only mbx, the `cargo`
       # wrapper in mise.toml. Installing it here, from mise.lock, puts it on
       # PATH for the mr-boxington action, so the action and the wrapper use one
-      # mbx. The docs and release jobs install the Node/usage and communique
-      # tools they need separately.
+      # mbx. The docs job installs the Node and usage tools it needs separately.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           min_version: 2026.12.23
@@ -77,6 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
@@ -100,6 +106,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # Only mbx, for the same reason as the test job.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
@@ -134,6 +141,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       # Built without a layer cache on purpose. The dependency set is small

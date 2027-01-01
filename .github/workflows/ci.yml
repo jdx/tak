@@ -8,9 +8,10 @@ on:
 permissions: {}
 
 # A distinct group from ci-impl.yml's, which would otherwise cancel its own caller.
+# Runs on main aren't cancelled: a release starts from the newest commit that passed.
 concurrency:
-  group: ci-caller-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-caller-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   trusted:

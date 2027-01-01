@@ -152,7 +152,7 @@ that starts lowercase or with an acronym such as `CLI`. Intermediate commit subj
 Scopes are optional and mostly unused here; when one helps, use a subcommand (`run`,
 `backfill`, `history`) or a subsystem (`notes`, `measure`, `config`, `changelog`).
 
-Only `fix:` and `feat:` commits trigger a release — see the cadence guards in RELEASING.md.
+Only `fix:` and `feat:` commits trigger a scheduled release — see "Cadence" in RELEASING.md.
 
 CI validates the pull request title and re-runs when it is edited. Intermediate
 commit subjects are not checked because pull requests are squash-merged. CI
@@ -161,14 +161,19 @@ imperative mood remains a review rule.
 
 ## Releasing
 
-Automated end to end; see [RELEASING.md](RELEASING.md). The parts that catch people out:
+`start-release.yml` cuts `release/<version>` from a tested commit, `release-plz.yml` builds it and
+waits until the maintainer confirms it on <https://releases.jdx.dev>, then publishes it and merges
+it back. See [RELEASING.md](RELEASING.md). The parts that catch people out:
 
-- Nobody merges the release PR by hand. `auto-merge-release.yml` does it daily, but only when
-  the last tag is ≥6.5 days old *and* a `fix:`/`feat:` has landed since.
-- Renaming `.github/workflows/release-plz.yml` breaks crates.io publishing until the trusted
-  publisher is updated, because the OIDC claim names the workflow file.
-- `tak-cli` takes the bare `vX.Y.Z` tag; other workspace crates get package-prefixed ones.
-  `cliff.toml`'s `tag_pattern` matches both, and must keep doing so.
+- Never merge, squash, rebase or force-push a release pull request by hand. It is merged back
+  with a merge commit after publishing, because the tag has to stay in `main`'s history.
+- Keep the names `release-plz.yml` and `release.yml`. crates.io trusts the first, and installers
+  remember that the second signed the packslip. release-plz itself isn't used.
+- Don't compile anything in a job that can sign, publish or push, `scripts/prepare-release`
+  included. Build scripts of dependencies would run next to its credentials.
+- `tak-cli` has the release's version and tag. `asset-picker` has a version of its own, which
+  only rises when its folder changed. `scripts/prepare-release` sets both.
+- Don't push a branch called `release`. Git can't store it next to `release/<version>`.
 
 Published crates carry source and licence only — repository furniture is listed in
 `Cargo.toml`'s `exclude`. Add new tooling files there.

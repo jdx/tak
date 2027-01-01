@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Sets the next versions. `communique release start` runs this in a temporary
+# checkout of the commit that the release is made from, and commits what it changes.
+# If it changes nothing, there is no release.
+#
+# The two crates have versions of their own, which communique's `version = "cargo"`
+# can't do. `tak-cli` has the version of the release. `asset-picker` only gets a new
+# one when its files changed, because its users would otherwise get an identical crate.
+#
+# Nothing is compiled here: this runs next to a token that can push.
+#
+# Environment, from communique:
+#   COMMUNIQUE_VERSION_FILE  where the new version goes
+#   COMMUNIQUE_NOTES_FILE    where the text for the pull request goes
+#   COMMUNIQUE               communique itself, if it isn't on PATH
+set -euo pipefail
+
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+version_of() { # MANIFEST, as text on stdin
+  sed -n '/^\[package\]/,/^\[/s/^version = "\(.*\)"$/\1/p'
+}
+
+# In 0.0.x, cargo takes every version as incompatible with the one before, so each
+# change raises the last number, whatever its type.
+next() { # VERSION
+  [[ $1 =~ ^0\.0\.([0-9]+)$ ]] ||
+    fail "$1 isn't 0.0.x. Decide how features and breaking changes count from now on, and change $0"
+  echo "0.0.$((BASH_REMATCH[1] + 1))"
+}
+
+set_version() { # MANIFEST OLD NEW
+  sed -i.bak "/^\[package\]/,/^\[/s/^version = \"$2\"\$/version = \"$3\"/" "$1"
+  rm "$1.bak"
+  [[ $(version_of <"$1") == "$3" ]] || fail "couldn't set version $3 in $1"
+}
+
+picker_dir=crates/asset-picker
+old=$(version_of <Cargo.toml)
+tag=v$old
+git merge-base --is-ancestor "refs/tags/$tag" HEAD ||
+  fail "Cargo.toml has version $old, but $tag isn't a release in the history of this commit"
+
+work=$(mktemp -d)
+clean_up() {
+  git worktree remove --force "$work/last" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap clean_up EXIT
+
+# asset-picker has no tag of its own since 0.0.2. The release that published its
+# present version is the first one that had it.
+picker_old=$(version_of <"$picker_dir/Cargo.toml")
+picker_tag=
+while read -r candidate; do
+  if [[ $(git show "$candidate:$picker_dir/Cargo.toml" 2>/dev/null | version_of) == "$picker_old" ]]; then
+    picker_tag=$candidate
+    break
+  fi
+done < <(git tag --list 'v[0-9]*' --merged HEAD --sort=version:refname)
+[[ -n $picker_tag ]] || fail "no release has asset-picker $picker_old"
+
+picker_new=
+# Everything in the folder is in the crate, except that lock file: cargo makes the one
+# in the crate from the workspace's, whose changes don't matter for a library.
+if ! git diff --quiet "$picker_tag" HEAD -- "$picker_dir" ":!$picker_dir/Cargo.lock"; then
+  picker_new=$(next "$picker_old")
+fi
+
+# A commit can also delete a file that only the last release had.
+git worktree add --quiet --detach "$work/last" "$tag"
+{
+  cargo package --list --allow-dirty --package tak-cli
+  (cd "$work/last" && cargo package --list --allow-dirty --package tak-cli)
+} | sort -u >"$work/files"
+git diff --name-only --no-renames "$tag" HEAD | sort >"$work/changed"
+changed=$(comm -12 "$work/files" "$work/changed")
+
+if [[ -z $changed && -z $picker_new ]]; then
+  echo "Nothing to release: no file of a crate has changed since $tag"
+  exit
+fi
+
+new=$(next "$old")
+echo "tak-cli $old -> $new"
+set_version Cargo.toml "$old" "$new"
+
+if [[ -n $picker_new ]]; then
+  echo "asset-picker $picker_old -> $picker_new"
+  set_version "$picker_dir/Cargo.toml" "$picker_old" "$picker_new"
+  sed -i.bak "s|^\(asset-picker = { path = \"$picker_dir\", version = \)\"$picker_old\"|\1\"$picker_new\"|" Cargo.toml
+  rm Cargo.toml.bak
+  grep -qF "asset-picker = { path = \"$picker_dir\", version = \"$picker_new\"" Cargo.toml ||
+    fail "couldn't make tak-cli need asset-picker $picker_new in Cargo.toml"
+
+  # communique only writes the changelog at the top of the repository.
+  url=https://github.com/jdx/tak
+  {
+    printf '# Changelog\n\n## [%s](%s/compare/%s...v%s) - %s\n\n' \
+      "$picker_new" "$url" "$picker_tag" "$new" "$(date -u +%F)"
+    git log --no-merges --format='- %s' "$picker_tag..HEAD" -- "$picker_dir" |
+      sed -E "/^- chore: release v[0-9]/d; s|\(#([0-9]+)\)\$|([#\1]($url/pull/\1))|"
+    sed 1d "$picker_dir/CHANGELOG.md"
+  } >"$work/changelog"
+  cp "$work/changelog" "$picker_dir/CHANGELOG.md"
+fi
+
+# Writes the versions into Cargo.lock and upgrades nothing.
+cargo update --workspace --quiet
+cargo metadata --locked --no-deps --format-version 1 >/dev/null
+
+"${COMMUNIQUE:-communique}" changelog write "$new" >"$COMMUNIQUE_NOTES_FILE"
+if [[ -n $picker_new ]]; then
+  printf '\nThis also releases asset-picker %s.\n' "$picker_new" >>"$COMMUNIQUE_NOTES_FILE"
+fi
+echo "$new" >"$COMMUNIQUE_VERSION_FILE"

@@ -8,15 +8,9 @@ mr-boxington = { version = "latest", minimum_release_age = "0s" }
 usage = { version = "latest", minimum_release_age = "0s" }
 # Updates .github/workflows/actions.lock along with the actions.
 gh-actions-lock = "latest"
-# communique rewrites release bodies and Node builds the docs. Rust-only CI jobs
-# run mise-action with `install_args: mr-boxington`, installing only mbx, and
-# dedicated jobs install only what they need. Rust comes from the runner in CI
-# and rustup locally.
-#
-# Resolved by mise.lock, not floating: 1.2.3 cleared a draft release's tag_name
-# while rewriting the body, and v0.0.3, v0.0.4 and v0.0.5 each shipped as an
-# untagged draft because of it. Bump with `mise lock`, deliberately.
-communique = { version = "latest", minimum_release_age = "0s" }
+# Node builds the docs. Rust-only CI jobs run mise-action with `install_args: mr-boxington`,
+# installing only mbx, and dedicated jobs install only what they need. Rust comes from the
+# runner in CI and rustup locally.
 node = "26"
 
 # Update pull requests, opened by .github/workflows/dependency-updates.yml. The
@@ -26,14 +20,6 @@ extends = "git::https://github.com/jdx/workflows.git//upgrade-prs.toml"
 # Other days bring only security fixes, and the groups that the shared rules
 # run daily.
 schedule = "wednesday"
-
-# Waits for review: see the comment on communique in [tools].
-[upgrade_prs.groups.communique]
-tools = ["communique"]
-automerge = false
-
-[upgrade_prs.groups.tools]
-exclude_tools = ["communique"]
 
 # New Node.js majors get a pull request of their own, which waits for review.
 [upgrade_prs.groups.node]
